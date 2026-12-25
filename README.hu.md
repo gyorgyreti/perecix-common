@@ -1,0 +1,35 @@
+# Perecix common
+
+[In English](README.md)
+
+A [Perecix Notes](https://github.com/gyorgyreti/perecix-notes), a [Perecix Safe](https://github.com/gyorgyreti/perecix-safe) és a
+[Perecix Capture](https://github.com/gyorgyreti/perecix-capture) közös részei, hogy egy hibát csak egy helyen kelljen javítani.
+Forráskód, amelyet az appok magukba építenek; itt nincs mit telepíteni.
+
+- `crates/perecix-tabs`: a fül a képernyő szélén, amely a többi Perecix app füle mellé áll. A `screen` funkció a képernyőket
+  és az egérmutatót adja hozzá, a `window` a fül és a panel ablakait, a `pointer` csak a tesztekhez kell.
+- `crates/perecix-desktop`: frissítés a GitHub-kiadásokból, és indítás a rendszerrel
+- `ui`: a felület részei (Svelte 5)
+  - `base.css`: a világos és a sötét színek, és az alapelemek
+  - `Logo.svelte`: a logó a közös szabály szerint; a jelét az app adja meg
+  - `EdgeTab.svelte`, `TabStrip.svelte`: a fül, és a csík azon a szélen, ahová éppen húzzák
+  - `PanelCard.svelte`, `PanelRow.svelte`: a fülből nyíló panel, és amit rajta választani lehet
+
+Ami csak hasonlít, az az appokban marad: a beállítások, a főablakok, az ikonok.
+
+## Használat
+
+Minden app megnevezi, melyik verziót használja, és azt kapja, amíg ott át nem írják a számot. Mindkettő közvetlenül a
+GitHubról jön, fiók és kulcs nélkül. A beírandó sorok az [angol leírásban](README.md#using-it) vannak.
+
+Az npm 12 csak akkor tölt le csomagot egy címről, ha a projekt engedi: ehhez `allow-remote=root` kell a `package.json` melletti
+`.npmrc` fájlba. A zárolófájlok őrzik a commitot és az ellenőrző összeget, ezért egy verzió nem változhat meg észrevétlenül.
+
+## Új verzió
+
+1. Írd be az új számot a `Cargo.toml` és a `package.json` fájlba, majd futtasd a `cargo check` és az `npm install` parancsot,
+   ezek írják be a zárolófájlokba.
+2. Amikor a `main` ágon van, kapjon `vX.Y.Z` címkét: a Release munkafolyamat leteszteli, és elkészíti a kiadást.
+3. Írd át a számot az appokban. A felhasználókhoz az appok következő kiadásával jut el.
+
+Licenc: MIT

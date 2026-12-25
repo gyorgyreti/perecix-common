@@ -1,0 +1,20 @@
+[package]
+name = "perecix-desktop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "What the Perecix apps do the same way on a computer: updating, and starting with the system"
+
+[dependencies]
+parking_lot = "0.12"
+serde = { version = "1", features = ["derive"] }
+tauri = "2"
+tauri-plugin-updater = "2"
+tokio = { version = "1", features = ["time"] }
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.55"
+
+[target.'cfg(not(windows))'.dependencies]
+tauri-plugin-autostart = "2"

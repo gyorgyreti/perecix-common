@@ -1,0 +1,62 @@
+# Perecix common
+
+[Magyarul](README.hu.md)
+
+What [Perecix Notes](https://github.com/gyorgyreti/perecix-notes), [Perecix Safe](https://github.com/gyorgyreti/perecix-safe)
+and [Perecix Capture](https://github.com/gyorgyreti/perecix-capture) have in common, so that it has to be corrected in one
+place only. It is source code that the apps build into themselves; there is nothing to install here.
+
+- `crates/perecix-tabs`: the tab at the edge of the screen, which keeps beside the tabs of the other Perecix apps. The feature
+  `screen` adds the screens and the pointer, `window` the windows of the tab and its panel, `pointer` is only for tests.
+- `crates/perecix-desktop`: updating from the GitHub releases, and starting with the system
+- `ui`: the interface's parts (Svelte 5)
+  - `base.css`: the colours, light and dark, and the basic elements
+  - `Logo.svelte`: the logo by the shared rule; the app gives its own mark
+  - `EdgeTab.svelte`, `TabStrip.svelte`: the tab, and the strip along the edge it is being dragged to
+  - `PanelCard.svelte`, `PanelRow.svelte`: the panel that opens from the tab, and what can be chosen on it
+
+What only looks alike stays in the apps: the settings, the main windows, the icons.
+
+## Using it
+
+Every app names the version it uses, and gets that one until the number is changed there. Both come straight from GitHub,
+without an account or a key.
+
+`Cargo.toml`:
+
+```toml
+perecix-tabs = { git = "https://github.com/gyorgyreti/perecix-common", tag = "v1.0.0", features = ["window"] }
+perecix-desktop = { git = "https://github.com/gyorgyreti/perecix-common", tag = "v1.0.0" }
+```
+
+`package.json`:
+
+```json
+"perecix-common": "https://github.com/gyorgyreti/perecix-common/releases/download/v1.0.0/perecix-common-1.0.0.tgz"
+```
+
+npm 12 downloads a package from an address only if the project allows it: `allow-remote=root` in the `.npmrc` beside the
+`package.json`. The lock files keep the commit and the checksum, so a version can't change unnoticed.
+
+```svelte
+<script lang="ts">
+  import 'perecix-common/base.css';
+  import Logo from 'perecix-common/Logo.svelte';
+</script>
+```
+
+## A new version
+
+1. Write the new number into `Cargo.toml` and `package.json`, then run `cargo check` and `npm install`, which put it into the
+   lock files.
+2. When it is on `main`, tag it `vX.Y.Z`: the Release workflow tests it and makes the release.
+3. Change the number in the apps. It gets to the users with the apps' next releases.
+
+## Trying it
+
+```
+cargo test --workspace --all-features
+npm ci && npm run check
+```
+
+License: MIT

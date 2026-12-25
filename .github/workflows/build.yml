@@ -1,0 +1,42 @@
+# The tests, on both systems the crates are for. A release (release.yml) runs the same ones first.
+name: Build
+
+on:
+  pull_request:
+    paths-ignore: ["**.md"]
+  push:
+    branches: [main]
+    paths-ignore: ["**.md"]
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  crates:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { save-if: "${{ github.ref == 'refs/heads/main' }}" }
+      - run: cargo test --locked --workspace --all-features
+      # As Perecix Safe uses it.
+      - run: cargo check --locked -p perecix-tabs --features screen
+
+  ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run check
+      - name: The two packages have the same version
+        run: test "$(node -p 'require("./package.json").version')" = "$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml)"

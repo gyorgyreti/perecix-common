@@ -1,0 +1,30 @@
+# A tag vX.Y.Z makes a release: after the tests, with the npm package of the interface parts. Cargo needs only the tag.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    uses: ./.github/workflows/build.yml
+
+  release:
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          [ "$GITHUB_REF_NAME" = "v$version" ] || { echo "::error::the tag is $GITHUB_REF_NAME, the version is $version"; exit 1; }
+          npm pack --ignore-scripts
+          gh release create "$GITHUB_REF_NAME" "perecix-common-$version.tgz" --title "$version" --generate-notes
