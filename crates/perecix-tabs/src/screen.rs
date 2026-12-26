@@ -34,12 +34,13 @@ pub const STEADY: bool = cfg!(any(windows, target_os = "macos"));
 pub fn frame(w: &WebviewWindow, r: &Rect, part: Option<Rect>, zoom: f64) {
     put(w, r, zoom);
     #[cfg(any(windows, target_os = "macos"))]
-    through::except(w, part.map_or(*r, |p| Rect { x: r.x + p.x, y: r.y + p.y, ..p }));
+    through::except(w, *r, part.map_or(*r, |p| Rect { x: r.x + p.x, y: r.y + p.y, ..p }));
     #[cfg(not(any(windows, target_os = "macos")))]
     let _ = part;
 }
 
-/// A system can only be told whether a whole window is there for the pointer: that changes as the pointer comes and goes.
+/// A system can only be told whether a whole window is there for the pointer: it is not while the pointer is over what is
+/// transparent of it. (Otherwise it is, so a finger that comes from nowhere finds the tab at once.)
 #[cfg(any(windows, target_os = "macos"))]
 mod through {
     use std::sync::{Mutex, Once};
@@ -50,31 +51,50 @@ mod through {
     use super::system::{held, let_through, pointer};
     use crate::Rect;
 
-    /// Here it is there. (An app has one tab.)
-    static HERE: Mutex<Option<Rect>> = Mutex::new(None);
+    /// The window, and what is there of it. (An app has one tab.)
+    static HERE: Mutex<Option<(Rect, Rect)>> = Mutex::new(None);
     static WATCH: Once = Once::new();
 
-    pub fn except(w: &WebviewWindow, here: Rect) {
-        *HERE.lock().unwrap_or_else(|e| e.into_inner()) = Some(here);
+    pub fn except(w: &WebviewWindow, window: Rect, part: Rect) {
+        *HERE.lock().unwrap_or_else(|e| e.into_inner()) = Some((window, part));
         WATCH.call_once(|| {
             let w = w.clone();
             std::thread::spawn(move || watch(&w));
         });
     }
 
+    /// How far it is from there; 0: it is over it.
+    fn far(r: &Rect, (x, y): (f64, f64)) -> f64 {
+        let side = |from: f64, long: f64, at: f64| match at - from {
+            d if d < 0.0 => -d,
+            // The first one after it is not its own.
+            d if d >= long => d - long + 1.0,
+            _ => 0.0,
+        };
+        side(r.x, r.w, x).max(side(r.y, r.h, y))
+    }
+
     fn watch(w: &WebviewWindow) {
         loop {
             let here = *HERE.lock().unwrap_or_else(|e| e.into_inner());
-            // How far the pointer is from it.
-            let far = here.zip(pointer()).map_or(0.0, |(r, (x, y))| {
-                (r.x - x).max(x - r.x - r.w).max(r.y - y).max(y - r.y - r.h).max(0.0)
-            });
-            // Whatever is held down goes on until it is let go.
-            if far == 0.0 || !held() {
-                let_through(w, far > 0.0);
+            let mut near = false;
+            if let Some(((window, part), at)) = here.zip(pointer()) {
+                let away = far(&window, at);
+                near = away < 300.0;
+                let through = away == 0.0 && far(&part, at) > 0.0;
+                // Whatever is held down goes on until it is let go.
+                if !through || !held() {
+                    let_through(w, through);
+                }
             }
-            std::thread::sleep(Duration::from_millis(if far < 300.0 { 8 } else { 40 }));
+            std::thread::sleep(Duration::from_millis(if near { 8 } else { 40 }));
         }
+    }
+
+    #[test]
+    fn over_it_or_not() {
+        let r = Rect { x: 100.0, y: 50.0, w: 18.0, h: 84.0 };
+        assert_eq!([(100.0, 50.0), (117.9, 133.9), (99.0, 60.0), (118.0, 60.0), (110.0, 144.0)].map(|p| far(&r, p)), [0.0, 0.0, 1.0, 1.0, 11.0]);
     }
 }
 
