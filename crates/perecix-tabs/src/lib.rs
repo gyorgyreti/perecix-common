@@ -4,8 +4,8 @@
 //! place along it, nothing else), and reads the others'. All of them work out the same arrangement from the same wishes
 //! (`arrange`), so nobody has to ask anybody. The one moved last stays where it was put, the others make room for it.
 //!
-//! While a tab is dragged, its app also tells all the way where it would land and who goes where to make room (`Moving`): what
-//! is seen under the pointer is what will be there when it is let go.
+//! While a tab is dragged, its app also tells all the way where it is and who goes where to make room (`Moving`). When it is
+//! let go, those that were only pushed aside spring back, and it settles beside them.
 //!
 //! Whether an app is running is told by a lock on its `.lock` file, which the system lets go when the program ends, even
 //! if it crashes. An app that does not know about this (an older version) has no file, and is not seen.
@@ -166,8 +166,8 @@ impl Settled {
     }
 }
 
-/// What the app whose tab is being dragged tells the others all the way: where it would land, and who has to go where to
-/// make room for it. The rest stay where they are.
+/// What the app whose tab is being dragged tells the others all the way, and when it is let go: where it is, and who has to go
+/// where to make room for it. The rest are where they were.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Moving {
     pub wish: Wish,
@@ -190,13 +190,91 @@ impl Moving {
 }
 
 /// My tab in the user's hand. It goes along the nearest edge under the pointer, and where it is, there it lands: the tabs
-/// it gets to make room for it, on the side where its middle has not passed theirs yet.
+/// it gets to make room for it, on the side where its middle has not passed theirs yet. When it is let go they spring back
+/// (`let_go`), unless it has really taken the place of one of them.
 pub struct Hold {
     others: Vec<Wish>,
     /// Where it was taken hold of, from its middle.
     grab: f64,
-    /// How many tabs are before it, and on which edge of which screen.
-    before: Option<(usize, String, [f64; 4])>,
+    row: Option<Row>,
+}
+
+/// The tabs along the edge where the dragged one is.
+struct Row {
+    edge: String,
+    area: [f64; 4],
+    /// Between these is there room for tabs: around the corner there may be others.
+    low: f64,
+    high: f64,
+    tabs: Vec<Other>,
+    /// Where the dragged one is, how long, and how many of the others are before it: now, and when it got to this edge.
+    at: f64,
+    long: f64,
+    before: usize,
+    first: usize,
+}
+
+struct Other {
+    app: String,
+    from: f64,
+    long: f64,
+    room: f64,
+}
+
+fn ratio(start: f64, room: f64) -> f64 {
+    if room > 0.0 { (start / room).clamp(0.0, 1.0) } else { 0.0 }
+}
+
+fn sum(tabs: &[Other]) -> f64 {
+    tabs.iter().map(|t| t.long).sum()
+}
+
+impl Row {
+    /// Who goes where if the dragged one is at `at` with `n` tabs before it: only as far as they have to.
+    fn aside(&self, at: f64, n: usize) -> Vec<(String, f64)> {
+        let t = &self.tabs;
+        let mut to: Vec<f64> = t.iter().map(|t| t.from).collect();
+        let mut end = at;
+        for i in (0..n).rev() {
+            to[i] = to[i].min(end - t[i].long).max(self.low + sum(&t[..i]));
+            end = to[i];
+        }
+        let mut end = at + self.long;
+        for i in n..t.len() {
+            to[i] = to[i].max(end).min(self.high - sum(&t[i..]));
+            end = to[i] + t[i].long;
+        }
+        t.iter().zip(to).filter(|(t, to)| t.from != *to).map(|(t, to)| (t.app.clone(), ratio(to, t.room))).collect()
+    }
+
+    /// The first and the last place for the dragged one between its neighbours at home, with `n` tabs before it. There is no
+    /// room for it if the last one comes first.
+    fn gap(&self, n: usize) -> (f64, f64) {
+        let from = if n > 0 { self.tabs[n - 1].from + self.tabs[n - 1].long } else { self.low };
+        (from, self.tabs.get(n).map_or(self.high, |t| t.from) - self.long)
+    }
+
+    /// Where it settles when it is let go, and how many are before it there.
+    fn settle(&self) -> (f64, usize) {
+        let (at, n) = (self.at, self.before);
+        let far = |to: f64| (to - at).abs();
+        // The nearest place where all the others are at home.
+        let free = (0..=self.tabs.len()).map(|n| (self.gap(n), n)).filter(|(g, _)| g.0 <= g.1).map(|(g, n)| (at.clamp(g.0, g.1), n));
+        if let Some(near) = free.min_by(|a, b| far(a.0).total_cmp(&far(b.0))).filter(|f| far(f.0) <= self.long / 2.0) {
+            return near;
+        }
+        let (from, to) = self.gap(n);
+        if from <= to {
+            // It is over more than half of another. If it has passed that one, it takes its place; if not, that one springs back.
+            let over = |t: &Other| (at + self.long).min(t.from + t.long) - at.max(t.from);
+            let most = (0..self.tabs.len()).max_by(|a, b| over(&self.tabs[*a]).total_cmp(&over(&self.tabs[*b])));
+            let passed = most.is_some_and(|i| (i < n) != (i < self.first));
+            return (if passed { at } else { at.clamp(from, to) }, n);
+        }
+        // Between two that are too close: only one of them makes room.
+        let fits = |to: f64| to >= self.low + sum(&self.tabs[..n]) && to + self.long + sum(&self.tabs[n..]) <= self.high;
+        ([from, to].into_iter().filter(|to| fits(*to)).min_by(|a, b| far(*a).total_cmp(&far(*b))).unwrap_or(at), n)
+    }
 }
 
 /// So far the pointer has to go beyond the turning point, so that a trembling hand does not make the tabs jump, in points.
@@ -208,7 +286,7 @@ impl Hold {
     pub fn new(mine: &Wish, others: &[Wish], now: &Rect, at: (f64, f64)) -> Self {
         let grab = if mine.vertical() { at.1 - now.y - now.h / 2.0 } else { at.0 - now.x - now.w / 2.0 };
         let others = others.iter().filter(|o| o.app != mine.app).cloned().collect();
-        Self { others, grab: grab.clamp(-mine.long / 2.0, mine.long / 2.0), before: None }
+        Self { others, grab: grab.clamp(-mine.long / 2.0, mine.long / 2.0), row: None }
     }
 
     /// The pointer is at `at`: sets the edge and the ratio of `mine` (its `area` is the screen under the pointer), and tells
@@ -229,12 +307,11 @@ impl Hold {
         let along = |r: &Rect| if vertical { (r.y - y, r.h) } else { (r.x - x, r.w) };
         let (mut low, mut high) = (0.0, mine.room() + long);
         let whole = mine.rect(0.0, high, mine.short);
-        // The others here: where they begin along the edge, and how long they are.
-        let mut row: Vec<(&Wish, f64, f64)> = Vec::new();
+        let mut tabs: Vec<Other> = Vec::new();
         for (app, r) in arrange(&self.others).into_iter().filter(|p| p.1.covers(&whole)) {
             let ((from, len), Some(o)) = (along(&r), self.others.iter().find(|o| o.app == app)) else { continue };
             if o.vertical() == vertical {
-                row.push((o, from, len));
+                tabs.push(Other { app: o.app.clone(), from, long: len, room: o.room() });
             } else if from + len / 2.0 < (low + high) / 2.0 {
                 // One around the corner stays.
                 low = f64::max(low, from + len);
@@ -242,36 +319,33 @@ impl Hold {
                 high = f64::min(high, from);
             }
         }
-        row.sort_by(|a, b| a.1.total_cmp(&b.1));
+        tabs.sort_by(|a, b| a.from.total_cmp(&b.from));
 
         let at = ((if vertical { cy - y } else { cx - x }) - self.grab - long / 2.0).clamp(low, (high - long).max(low)).round();
-        let sum = |r: &[(&Wish, f64, f64)]| r.iter().map(|t| t.2).sum::<f64>();
-        let was = self.before.take().filter(|b| b.1 == mine.edge && b.2 == mine.area).map(|b| b.0);
+        let was = self.row.take().filter(|r| r.edge == mine.edge && r.area == mine.area).map(|r| (r.before, r.first));
         // How much more is needed for tab `i` to be before the dragged one than after it.
-        let more = |i: usize| was.map_or(0.0, |was| if i < was { -FIRM } else { FIRM } * scale);
-        let mut n = row.iter().enumerate().take_while(|(i, t)| t.1 + t.2 / 2.0 + more(*i) < at + long / 2.0).count();
-        while n > 0 && sum(&row[..n]) + more(n - 1).max(0.0) > at - low {
+        let more = |i: usize| was.map_or(0.0, |was| if i < was.0 { -FIRM } else { FIRM } * scale);
+        let mut n = tabs.iter().enumerate().take_while(|(i, t)| t.from + t.long / 2.0 + more(*i) < at + long / 2.0).count();
+        while n > 0 && sum(&tabs[..n]) + more(n - 1).max(0.0) > at - low {
             n -= 1;
         }
-        while n < row.len() && sum(&row[n..]) > high - at - long && sum(&row[..=n]) <= at - low {
+        while n < tabs.len() && sum(&tabs[n..]) > high - at - long && sum(&tabs[..=n]) <= at - low {
             n += 1;
         }
-        self.before = Some((n, mine.edge.clone(), mine.area));
-
-        let mut to: Vec<f64> = row.iter().map(|t| t.1).collect();
-        let mut end = at;
-        for i in (0..n).rev() {
-            to[i] = to[i].min(end - row[i].2).max(low + sum(&row[..i]));
-            end = to[i];
-        }
-        let mut end = at + long;
-        for i in n..row.len() {
-            to[i] = to[i].max(end).min(high - sum(&row[i..]));
-            end = to[i] + row[i].2;
-        }
-        let ratio = |start: f64, room: f64| if room > 0.0 { (start / room).clamp(0.0, 1.0) } else { 0.0 };
+        let row = Row { edge: mine.edge.clone(), area: mine.area, low, high, tabs, at, long, before: n, first: was.map_or(n, |w| w.1) };
         mine.ratio = ratio(at, mine.room());
-        row.iter().zip(to).filter(|(t, to)| t.1 != *to).map(|((o, ..), to)| (o.app.clone(), ratio(to, o.room()))).collect()
+        let places = row.aside(at, n);
+        self.row = Some(row);
+        places
+    }
+
+    /// It is let go: those it has only pushed aside spring back to where they were, and it settles beside them. It takes the
+    /// place of another one only if it has passed that, and is still over more than half of its place. `mine` as in `follow`.
+    pub fn let_go(&self, mine: &mut Wish) -> Vec<(String, f64)> {
+        let Some(row) = &self.row else { return Vec::new() };
+        let (at, n) = row.settle();
+        mine.ratio = ratio(at, mine.room());
+        row.aside(at, n)
     }
 }
 
@@ -466,6 +540,80 @@ mod tests {
         for p in 0..200 {
             let places = hold.follow(&mut mine, (995.0, 25.0 + f64::from(p)), 1.0);
             assert!(Moving { wish: mine.clone(), places }.sane());
+        }
+    }
+
+    /// Drags it from its place to where it begins at `to` (or as near as it can get), and lets it go.
+    fn dropped(mine: &Wish, others: &[Wish], to: f64) -> Vec<(String, f64)> {
+        let now = place(mine, others);
+        let from = y(now) + 42.0;
+        let mut hold = Hold::new(mine, others, &now, (995.0, 25.0 + from));
+        let mut mine = mine.clone();
+        for p in steps(from as i32, (to + 42.0) as i32) {
+            hold.follow(&mut mine, (995.0, 25.0 + p), 1.0);
+        }
+        mine.moved = 99;
+        let places = hold.let_go(&mut mine);
+        let after = Moving { wish: mine, places }.after(others);
+        for w in &after {
+            assert_eq!(arrange(&after).iter().find(|a| a.0 == w.app).unwrap().1, w.rect(w.start(), w.long, w.short), "{to}: they agree on it");
+        }
+        after.iter().map(|w| (w.app.clone(), w.start())).collect()
+    }
+
+    #[test]
+    fn those_only_pushed_aside_spring_back_when_it_is_let_go() {
+        let (safe, notes) = (wish("safe", "right", 0.5, 5), wish("notes", "right", 0.75, 3));
+        let to = |to: f64| {
+            let r = dropped(&notes, std::slice::from_ref(&safe), to);
+            (at("notes", &r), at("safe", &r))
+        };
+        assert_eq!(to(560.0), (560.0, 400.0), "it touches nobody");
+        for pushed in [483.0, 460.0, 440.0, 410.0] {
+            assert_eq!(to(pushed), (484.0, 400.0), "{pushed}: only pushed aside, so it springs back");
+        }
+        assert_eq!(to(380.0), (380.0, 464.0), "it has passed it, and takes its place");
+        for past in [350.0, 330.0, 317.0] {
+            assert_eq!(to(past), (316.0, 400.0), "{past}: past more than half of it, it settles on the other side");
+        }
+        assert_eq!(to(250.0), (250.0, 400.0));
+        // From the other side it is the same.
+        let above = Wish { ratio: 0.25, ..notes.clone() };
+        let r = dropped(&above, std::slice::from_ref(&safe), 380.0);
+        assert_eq!((at("notes", &r), at("safe", &r)), (316.0, 400.0));
+        // At the end of the edge there is no room before the other one: it can only take its place.
+        let first = Wish { ratio: 0.0, ..safe };
+        let to = |to: f64| dropped(&notes, std::slice::from_ref(&first), to);
+        assert_eq!(at("notes", &to(60.0)), 84.0);
+        assert_eq!((at("notes", &to(0.0)), at("safe", &to(0.0))), (0.0, 84.0));
+    }
+
+    #[test]
+    fn let_go_between_two_that_are_close_only_one_makes_room() {
+        // Capture at 316, Safe at 400, right beside each other.
+        let others = [wish("safe", "right", 0.5, 5), wish("capture", "right", 0.395, 4)];
+        let mine = wish("notes", "right", 0.75, 3);
+        let to = |to: f64| {
+            let r = dropped(&mine, &others, to);
+            [at("capture", &r), at("notes", &r), at("safe", &r)]
+        };
+        assert_eq!(to(470.0), [316.0, 484.0, 400.0], "both are at home again");
+        assert_eq!(to(380.0), [316.0, 400.0, 484.0]);
+        assert_eq!(to(330.0), [232.0, 316.0, 400.0]);
+        assert_eq!(to(240.0), [316.0, 232.0, 400.0]);
+    }
+
+    #[test]
+    fn wherever_it_is_let_go_nobody_is_covered() {
+        for others in [
+            [wish("safe", "right", 0.34, 2), wish("capture", "right", 0.445, 3)],
+            [wish("safe", "right", 0.0, 2), wish("capture", "right", 0.105, 3)],
+            [wish("safe", "right", 1.0, 2), wish("capture", "right", 0.8, 3)],
+            [wish("safe", "top", 1.0, 2), wish("capture", "right", 0.03, 3)],
+        ] {
+            for to in (0..=800).step_by(5) {
+                dropped(&wish("notes", "right", 0.6, 1), &others, f64::from(to));
+            }
         }
     }
 
