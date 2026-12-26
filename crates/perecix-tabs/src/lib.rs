@@ -89,12 +89,12 @@ impl Wish {
             _ => Rect { x: x + w - short, y: y + at, w: short, h: long },
         }
     }
-    /// Its window while it is dragged (on Windows always, see `screen::STEADY`): the tab itself is in the middle of it, at the edge.
+    /// Its window while it is dragged (its page is always as large, see `screen::STEADY`): the tab itself is in the middle of it, at the edge.
     pub fn loose(&self, scale: f64) -> Rect {
         let room = (DRAG_ROOM * scale).round();
         self.rect(self.start() - room, self.long + 2.0 * room, (DRAG_SHORT * scale).round() + room)
     }
-    /// Where the tab itself is in that window, from the window's corner.
+    /// Where the tab itself is in that, from its corner.
     pub fn inside(&self, scale: f64) -> Rect {
         let (all, tab) = (self.loose(scale), self.rect(self.start(), self.long, self.short));
         Rect { x: tab.x - all.x, y: tab.y - all.y, ..tab }

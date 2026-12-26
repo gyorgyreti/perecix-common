@@ -2261,6 +2261,8 @@ dependencies = [
 name = "perecix-tabs"
 version = "2.1.0"
 dependencies = [
+ "objc2",
+ "objc2-core-foundation",
  "parking_lot",
  "serde",
  "serde_json",

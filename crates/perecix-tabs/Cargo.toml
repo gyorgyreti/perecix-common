@@ -8,7 +8,7 @@ description = "The tabs of the Perecix apps at the edge of the screen: they keep
 
 [features]
 # Where the screens, the windows and the pointer are, and moving the window of the tab.
-screen = ["dep:tauri"]
+screen = ["dep:tauri", "dep:objc2", "dep:objc2-core-foundation"]
 # The tab's and its panel's windows too (Perecix Safe has its own).
 window = ["screen", "dep:parking_lot", "dep:windows-sys"]
 # For tests only: they can move a pointer that is not the real one.
@@ -19,6 +19,10 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 parking_lot = { version = "0.12", optional = true }
 tauri = { version = "2", optional = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = { version = "0.6", optional = true }
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["objc2", "CFCGTypes"], optional = true }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"], optional = true }
