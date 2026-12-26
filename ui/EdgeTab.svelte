@@ -61,8 +61,8 @@
 </div>
 
 <style>
-  /* The tab is always in the middle of its window, at the edge, as large as it is. The window is larger while the tab is being
-     dragged (`Wish::loose` in perecix-tabs), so nothing moves on the screen when that changes. */
+  /* The tab is always in the middle of its window, at the edge, as large as it is. The window is larger, so that there is room
+     for it in the hand (`Wish::loose` in perecix-tabs). */
   @property --perecix-lift {
     syntax: '<length>';
     inherits: false;

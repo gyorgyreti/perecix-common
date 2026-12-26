@@ -25,167 +25,150 @@ pub fn rect(w: &WebviewWindow) -> Option<Rect> {
     Some(Rect { x: f64::from(p.x) / k, y: f64::from(p.y) / k, w: f64::from(s.width) / k, h: f64::from(s.height) / k })
 }
 
-/// The page of the tab keeps its size, and only what is there of it changes (`frame`): a page is not seen for a moment, or is
-/// seen at a wrong place, whenever it gets another size.
+/// The window of the tab keeps its size, and only what is there of it changes (`frame`): its page is not seen for a moment, or
+/// is seen at a wrong place, whenever the window gets another size.
 pub const STEADY: bool = cfg!(any(windows, target_os = "macos"));
 
-/// Puts the window so that its page is at `page`, but only this `part` of it (from its corner) is there: neither seen nor
-/// clicked elsewhere. The window is as large as the part, and the page hangs over it. On the main thread.
-pub fn frame(w: &WebviewWindow, page: &Rect, part: Option<Rect>, zoom: f64) {
-    let seen = part.map_or(*page, |p| Rect { x: page.x + p.x, y: page.y + p.y, ..p });
-    #[cfg(target_os = "macos")]
-    mac::frame(w, page, &seen);
-    #[cfg(windows)]
-    win::frame(w, page, &seen);
+/// Puts the window there, but only this `part` of it (from its corner) is there for the pointer: elsewhere what is under it can
+/// be clicked. (Its page is transparent there.) On the main thread.
+pub fn frame(w: &WebviewWindow, r: &Rect, part: Option<Rect>, zoom: f64) {
+    put(w, r, zoom);
     #[cfg(any(windows, target_os = "macos"))]
-    let _ = zoom;
+    through::except(w, part.map_or(*r, |p| Rect { x: r.x + p.x, y: r.y + p.y, ..p }));
     #[cfg(not(any(windows, target_os = "macos")))]
-    put(w, &seen, zoom);
+    let _ = part;
 }
 
-/// Where the page is of which this `part` is there.
-pub fn page(w: &WebviewWindow, part: Option<Rect>) -> Option<Rect> {
-    let r = rect(w)?;
-    Some(part.map_or(r, |p| Rect { x: r.x - p.x, y: r.y - p.y, ..r }))
-}
-
-#[cfg(windows)]
-mod win {
-    use std::ffi::c_void;
-    use std::ptr::null_mut;
-    use std::sync::atomic::{AtomicBool, AtomicI32, Ordering::Relaxed};
+/// A system can only be told whether a whole window is there for the pointer: that changes as the pointer comes and goes.
+#[cfg(any(windows, target_os = "macos"))]
+mod through {
+    use std::sync::{Mutex, Once};
+    use std::time::Duration;
 
     use tauri::WebviewWindow;
 
+    use super::system::{held, let_through, pointer};
     use crate::Rect;
 
-    type Window = *mut c_void;
-    type Proc = unsafe extern "system" fn(Window, u32, usize, isize, usize, usize) -> isize;
-    #[link(name = "comctl32")]
-    extern "system" {
-        fn DefSubclassProc(window: Window, what: u32, w: usize, l: isize) -> isize;
-        fn SetWindowSubclass(window: Window, proc: Proc, id: usize, data: usize) -> i32;
-    }
-    #[link(name = "user32")]
-    extern "system" {
-        fn FindWindowExW(parent: Window, after: Window, class: *const u16, title: *const u16) -> Window;
-        fn GetWindowRect(window: Window, into: *mut [i32; 4]) -> i32;
-        fn SetWindowPos(window: Window, after: Window, x: i32, y: i32, w: i32, h: i32, how: u32) -> i32;
-    }
-    /// SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_NOCOPYBITS
-    const HOW: u32 = 0x0004 | 0x0010 | 0x0200 | 0x0100;
-    const SWP_NOSIZE: u32 = 0x0001;
+    /// Here it is there. (An app has one tab.)
+    static HERE: Mutex<Option<Rect>> = Mutex::new(None);
+    static WATCH: Once = Once::new();
 
-    /// Where the page begins in the window. (An app has one tab.)
-    static AT: [AtomicI32; 2] = [AtomicI32::new(0), AtomicI32::new(0)];
-    /// The page gets the size of the window now.
-    static FIT: AtomicBool = AtomicBool::new(false);
-
-    /// The page in the window. (The webview has a window of its own in it.)
-    unsafe fn inner(window: Window) -> Window {
-        let class: Vec<u16> = "WRY_WEBVIEW\0".encode_utf16().collect();
-        FindWindowExW(window, null_mut(), class.as_ptr(), std::ptr::null())
-    }
-    unsafe fn place_page(window: Window) {
-        let page = inner(window);
-        let ([x, y], mut now, mut out) = (AT.each_ref().map(|v| v.load(Relaxed)), [0; 4], [0; 4]);
-        if !page.is_null() && GetWindowRect(page, &mut now) != 0 && GetWindowRect(window, &mut out) != 0 && [now[0] - out[0], now[1] - out[1]] != [x, y] {
-            SetWindowPos(page, null_mut(), x, y, 0, 0, HOW | SWP_NOSIZE);
-        }
+    pub fn except(w: &WebviewWindow, here: Rect) {
+        *HERE.lock().unwrap_or_else(|e| e.into_inner()) = Some(here);
+        WATCH.call_once(|| {
+            let w = w.clone();
+            std::thread::spawn(move || watch(&w));
+        });
     }
 
-    unsafe extern "system" fn watch(window: Window, what: u32, w: usize, l: isize, _id: usize, _data: usize) -> isize {
-        const WM_SIZE: u32 = 0x0005;
-        const WM_WINDOWPOSCHANGED: u32 = 0x0047;
-        if !FIT.load(Relaxed) {
-            match what {
-                // The page would be made as large as the window.
-                WM_SIZE => return 0,
-                // Before anybody else hears of it: the two are never seen apart.
-                WM_WINDOWPOSCHANGED => place_page(window),
-                _ => {}
+    fn watch(w: &WebviewWindow) {
+        loop {
+            let here = *HERE.lock().unwrap_or_else(|e| e.into_inner());
+            // How far the pointer is from it.
+            let far = here.zip(pointer()).map_or(0.0, |(r, (x, y))| {
+                (r.x - x).max(x - r.x - r.w).max(r.y - y).max(y - r.y - r.h).max(0.0)
+            });
+            // Whatever is held down goes on until it is let go.
+            if far == 0.0 || !held() {
+                let_through(w, far > 0.0);
             }
-        }
-        DefSubclassProc(window, what, w, l)
-    }
-
-    /// The window at `seen`, the page at `page`, in one step.
-    pub fn frame(w: &WebviewWindow, page: &Rect, seen: &Rect) {
-        let Ok(h) = w.hwnd() else { return };
-        let window: Window = h.0 as _;
-        let whole = |r: &Rect| [r.x, r.y, r.w, r.h].map(|v| v.round() as i32);
-        let ([px, py, pw, ph], [x, y, sw, sh]) = (whole(page), whole(seen));
-        // SAFETY: the window is ours, and this is its thread.
-        unsafe {
-            // Once more is no trouble.
-            SetWindowSubclass(window, watch, 1, 0);
-            let mut now = [0; 4];
-            let it = inner(window);
-            if !it.is_null() && GetWindowRect(it, &mut now) != 0 && [now[2] - now[0], now[3] - now[1]] != [pw, ph] {
-                AT.iter().for_each(|v| v.store(0, Relaxed));
-                FIT.store(true, Relaxed);
-                SetWindowPos(window, null_mut(), px, py, pw, ph, HOW);
-                FIT.store(false, Relaxed);
-            }
-            AT[0].store(px - x, Relaxed);
-            AT[1].store(py - y, Relaxed);
-            if GetWindowRect(window, &mut now) != 0 && now != [x, y, x + sw, y + sh] {
-                SetWindowPos(window, null_mut(), x, y, sw, sh, HOW);
-            }
-            place_page(window);
+            std::thread::sleep(Duration::from_millis(if far < 300.0 { 8 } else { 40 }));
         }
     }
 }
 
 #[cfg(target_os = "macos")]
-mod mac {
-    use objc2::runtime::AnyObject;
-    use objc2::{class, msg_send, sel};
-    use objc2_core_foundation::{CGPoint, CGRect, CGSize};
+mod system {
+    use std::ffi::c_void;
+    use std::ptr::null;
+    use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+
     use tauri::WebviewWindow;
 
-    use crate::Rect;
-
+    #[repr(C)]
+    struct Point {
+        x: f64,
+        y: f64,
+    }
     #[link(name = "CoreGraphics", kind = "framework")]
     extern "C" {
-        fn CGMainDisplayID() -> u32;
-        fn CGDisplayBounds(display: u32) -> CGRect;
+        fn CGEventCreate(source: *const c_void) -> *const c_void;
+        fn CGEventGetLocation(event: *const c_void) -> Point;
+        fn CGEventSourceButtonState(state: i32, button: u32) -> bool;
+    }
+    #[link(name = "CoreFoundation", kind = "framework")]
+    extern "C" {
+        fn CFRelease(it: *const c_void);
     }
 
-    /// The window at `seen`, the page at `page`, in one step.
-    pub fn frame(w: &WebviewWindow, page: &Rect, seen: &Rect) {
-        let (page, seen) = (*page, *seen);
-        let _ = w.with_webview(move |v| {
-            let (web, window) = (v.inner().cast::<AnyObject>(), v.ns_window().cast::<AnyObject>());
-            // AppKit counts from the bottom of the main screen.
-            // SAFETY: both are alive, and this runs on the main thread.
-            unsafe {
-                let tall = CGDisplayBounds(CGMainDisplayID()).size.height;
-                let to = CGRect { origin: CGPoint { x: seen.x, y: tall - seen.y - seen.h }, size: CGSize { width: seen.w, height: seen.h } };
-                let at = CGRect { origin: CGPoint { x: page.x - seen.x, y: seen.y + seen.h - page.y - page.h }, size: CGSize { width: page.w, height: page.h } };
-                let (now, was): (CGRect, CGRect) = (msg_send![window, frame], msg_send![web, frame]);
-                if now == to && was == at {
-                    return;
-                }
-                let _: () = msg_send![class!(CATransaction), begin];
-                let _: () = msg_send![class!(CATransaction), setDisableActions: true];
-                if was != at {
-                    // Its size does not follow the window's, and what hangs over is no reason to begin lower: it would take that
-                    // for the place of a title.
-                    let _: () = msg_send![web, setAutoresizingMask: 0usize];
-                    if msg_send![web, respondsToSelector: sel!(_setAutomaticallyAdjustsContentInsets:)] {
-                        let _: () = msg_send![web, _setAutomaticallyAdjustsContentInsets: false];
-                    }
-                    let _: () = msg_send![web, setFrame: at];
-                }
-                if now.size == to.size {
-                    let _: () = msg_send![window, setFrameOrigin: to.origin];
-                } else {
-                    let _: () = msg_send![window, setFrame: to, display: true];
-                }
-                let _: () = msg_send![class!(CATransaction), commit];
+    pub fn pointer() -> Option<(f64, f64)> {
+        // SAFETY: the event is ours until it is released.
+        unsafe {
+            let e = CGEventCreate(null());
+            if e.is_null() {
+                return None;
             }
-        });
+            let p = CGEventGetLocation(e);
+            CFRelease(e);
+            Some((p.x, p.y))
+        }
+    }
+
+    /// The left button.
+    pub fn held() -> bool {
+        // SAFETY: it only asks. (0: of this session; 0: the left button)
+        unsafe { CGEventSourceButtonState(0, 0) }
+    }
+
+    pub fn let_through(w: &WebviewWindow, on: bool) {
+        static NOW: AtomicBool = AtomicBool::new(false);
+        if NOW.load(Relaxed) != on && w.set_ignore_cursor_events(on).is_ok() {
+            NOW.store(on, Relaxed);
+        }
+    }
+}
+
+#[cfg(windows)]
+mod system {
+    use std::ffi::c_void;
+
+    use tauri::WebviewWindow;
+
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetAsyncKeyState(key: i32) -> i16;
+        fn GetCursorPos(into: *mut [i32; 2]) -> i32;
+        fn GetWindowLongW(window: *mut c_void, what: i32) -> i32;
+        fn SetWindowLongW(window: *mut c_void, what: i32, to: i32) -> i32;
+    }
+    const GWL_EXSTYLE: i32 = -20;
+    const WS_EX_TRANSPARENT: i32 = 0x20;
+    const WS_EX_LAYERED: i32 = 0x80000;
+
+    pub fn pointer() -> Option<(f64, f64)> {
+        let mut p = [0; 2];
+        // SAFETY: it only writes there.
+        (unsafe { GetCursorPos(&mut p) } != 0).then(|| (p[0].into(), p[1].into()))
+    }
+
+    /// The left button, or the right one if they are changed over.
+    pub fn held() -> bool {
+        // SAFETY: it only asks.
+        unsafe { GetAsyncKeyState(1) < 0 || GetAsyncKeyState(2) < 0 }
+    }
+
+    /// (`set_ignore_cursor_events` makes it another kind of window each time: it could be seen.)
+    pub fn let_through(w: &WebviewWindow, on: bool) {
+        let Ok(h) = w.hwnd() else { return };
+        // SAFETY: the window is ours.
+        unsafe {
+            let now = GetWindowLongW(h.0 as _, GWL_EXSTYLE);
+            let to = if on { now | WS_EX_TRANSPARENT } else { now & !WS_EX_TRANSPARENT } | WS_EX_LAYERED;
+            if now != to {
+                SetWindowLongW(h.0 as _, GWL_EXSTYLE, to);
+            }
+        }
     }
 }
 

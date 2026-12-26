@@ -10,7 +10,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, WebviewWindow};
 
-use crate::screen::{area, cursor, find, frame, monitor_at, page, wish, zoom, STEADY};
+use crate::screen::{area, cursor, find, frame, monitor_at, rect, wish, zoom, STEADY};
 use crate::{Glide, Hold, Moving, Rect, Seen, Settled, Shared, Wish, EDGES};
 
 /// The page has faded the tab out on the old edge by then, and shows it on the new one after this.
@@ -74,11 +74,11 @@ struct Now {
     /// The others' files are read again then.
     look: Option<Instant>,
     screens: Vec<[f64; 4]>,
-    /// What is there of the window's page (`frame`); `None`: all of it.
+    /// What is there of the window (`frame`); `None`: all of it.
     part: Option<Rect>,
 }
 
-/// The page for the tab at `to`, and what is there of it: all while it is dragged (`loose`), otherwise only the tab.
+/// The window for the tab at `to`, and what is there of it: all while it is dragged (`loose`), otherwise only the tab.
 fn seen(to: &Wish, k: f64, loose: bool) -> (Rect, Option<Rect>) {
     match (loose, STEADY) {
         (true, _) => (to.loose(k), None),
@@ -131,7 +131,7 @@ impl Seat {
         let part = n.part;
         // The main thread answers this one, and it may be waiting for `now`.
         drop(n);
-        to.or_else(|| page(w, part).map(|r| part.map_or(r, |p| within(&r, &p))))
+        to.or_else(|| rect(w).map(|r| part.map_or(r, |p| within(&r, &p))))
     }
 
     /// So long can the watching thread sleep.
@@ -160,7 +160,7 @@ impl Seat {
             n.put(w, seen(&to, k, true), k);
         } else if n.loose.is_some() || near && w.is_visible().unwrap_or(false) {
             if n.glide.is_none() {
-                n.glide = page(w, n.part).map(|r| (Glide::from(&r), Instant::now()));
+                n.glide = rect(w).map(|r| (Glide::from(&r), Instant::now()));
             }
         } else {
             n.glide = None;
@@ -241,7 +241,7 @@ impl Seat {
     /// The user has taken hold of it, and drags it. On the main thread.
     pub fn grab(&self, app: &AppHandle, w: &WebviewWindow, spot: &Spot) {
         let mut n = self.now();
-        let (Some(at), Some(r), Some((to, k))) = (cursor(app), page(w, n.part), n.to.clone()) else { return };
+        let (Some(at), Some(r), Some((to, k))) = (cursor(app), rect(w), n.to.clone()) else { return };
         if n.hand.is_some() {
             return;
         }
@@ -306,8 +306,8 @@ impl Seat {
     }
 }
 
-fn within(page: &Rect, part: &Rect) -> Rect {
-    Rect { x: page.x + part.x, y: page.y + part.y, ..*part }
+fn within(window: &Rect, part: &Rect) -> Rect {
+    Rect { x: window.x + part.x, y: window.y + part.y, ..*part }
 }
 
 #[cfg(test)]
