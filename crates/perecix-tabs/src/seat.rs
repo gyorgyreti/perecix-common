@@ -65,8 +65,10 @@ struct Now {
     to: Option<(Wish, f64)>,
     glide: Option<(Glide, Instant)>,
     hand: Option<Hand>,
-    /// The window is still as large as while it was dragged, until then.
+    /// The window is still as large as while it was dragged, until then at least.
     loose: Option<Instant>,
+    /// It was let go before its window got to the new edge.
+    hop: bool,
     /// Another one is being dragged.
     moving: Option<Moving>,
     /// The others' files are read again then.
@@ -130,16 +132,14 @@ impl Seat {
         let Now { settled, others, moving, .. } = &mut *n;
         let (told, _) = settled.settle(&mine, others);
         self.shared.publish(spot.visible.then_some(&told));
-        // If it was mine: now that my new place is known.
-        self.shared.tell(None);
         let aside = moving.as_ref().and_then(|m| m.place_of(self.app));
         let to = Wish { ratio: aside.unwrap_or(told.ratio), ..told };
         let k = zoom(&m);
         let near = n.to.replace((to.clone(), k)).is_some_and(|(was, _)| was.edge == to.edge && was.area == to.area && was.long == to.long);
-        if n.loose.is_some() {
+        if n.loose.is_some() && std::mem::take(&mut n.hop) {
             n.glide = None;
             put(w, &to.loose(k), k);
-        } else if near && w.is_visible().unwrap_or(false) {
+        } else if n.loose.is_some() || near && w.is_visible().unwrap_or(false) {
             if n.glide.is_none() {
                 n.glide = rect(w).map(|r| (Glide::from(&r), Instant::now()));
             }
@@ -153,15 +153,17 @@ impl Seat {
     pub fn tick(&self, w: &WebviewWindow) -> bool {
         let mut n = self.now();
         let Some((to, k)) = n.to.clone() else { return false };
-        let end = to.rect(to.start(), to.long, to.short);
         if n.hand.is_some() {
             return false;
         }
-        if n.loose.is_some_and(|t| Instant::now() >= t) {
+        if n.glide.is_none() && n.loose.is_some_and(|t| Instant::now() >= t) {
             n.loose = None;
-            put(w, &end, k);
+            put(w, &to.rect(to.start(), to.long, to.short), k);
+            // The others have seen by now where they stay.
+            self.shared.tell(None);
             return true;
         }
+        let end = if n.loose.is_some() { to.loose(k) } else { to.rect(to.start(), to.long, to.short) };
         let Some((glide, at)) = &mut n.glide else { return false };
         let secs = at.elapsed().as_secs_f64().min(0.05);
         *at = Instant::now();
@@ -224,12 +226,16 @@ impl Seat {
         if n.hand.is_some() {
             return;
         }
-        n.others = self.shared.others();
+        // If it has only just been let go, they have not told their new places yet.
+        if n.loose.is_none() {
+            n.others = self.shared.others();
+        }
         (n.glide, n.moving, n.loose) = (None, None, None);
         let hold = Hold::new(&to, &n.others, &r, at);
         let monitor = monitor_at(app, r.x + r.w / 2.0, r.y + r.h / 2.0).and_then(|m| m.name().cloned()).unwrap_or_else(|| spot.monitor.clone());
         let _ = w.set_always_on_top(true);
         put(w, &to.loose(k), k);
+        n.hop = false;
         n.hand = Some(Hand { spot: Spot { monitor, ratio: to.ratio, ..spot.clone() }, hold, moving: Moving { wish: to, places: Vec::new() }, hop: None });
     }
 
@@ -262,12 +268,19 @@ impl Seat {
     /// It is let go. Returns where: that has to be saved, then `place` called. On the main thread.
     pub fn release(&self) -> Option<Spot> {
         let mut n = self.now();
-        let hand = n.hand.take()?;
+        let Hand { mut spot, hold, moving: Moving { mut wish, .. }, hop } = n.hand.take()?;
         let moved = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
-        n.others = hand.moving.after(&n.others).into_iter().filter(|w| w.app != self.app).collect();
+        wish.moved = moved;
+        let places = hold.let_go(&mut wish);
+        (spot.ratio, spot.moved) = (wish.ratio, moved);
+        let moving = Moving { wish, places };
+        // They go there at once, and stay there when this is taken back (`tick`).
+        self.shared.tell(Some(&moving));
+        n.others = moving.after(&n.others).into_iter().filter(|w| w.app != self.app).collect();
         n.look = Some(Instant::now() + 2 * LOOK);
         n.loose = Some(Instant::now() + THIN);
-        Some(Spot { moved, ..hand.spot })
+        n.hop = hop.is_some();
+        Some(spot)
     }
 }
 

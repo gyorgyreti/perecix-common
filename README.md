@@ -25,14 +25,14 @@ without an account or a key.
 `Cargo.toml`:
 
 ```toml
-perecix-tabs = { git = "https://github.com/gyorgyreti/perecix-common", tag = "v2.0.0", features = ["window"] }
-perecix-desktop = { git = "https://github.com/gyorgyreti/perecix-common", tag = "v2.0.0" }
+perecix-tabs = { git = "https://github.com/gyorgyreti/perecix-common", tag = "v2.1.0", features = ["window"] }
+perecix-desktop = { git = "https://github.com/gyorgyreti/perecix-common", tag = "v2.1.0" }
 ```
 
 `package.json`:
 
 ```json
-"perecix-common": "https://github.com/gyorgyreti/perecix-common/releases/download/v2.0.0/perecix-common-2.0.0.tgz"
+"perecix-common": "https://github.com/gyorgyreti/perecix-common/releases/download/v2.1.0/perecix-common-2.1.0.tgz"
 ```
 
 npm 12 downloads a package from an address only if the project allows it: `allow-remote=root` in the `.npmrc` beside the
