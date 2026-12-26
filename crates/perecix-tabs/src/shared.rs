@@ -6,7 +6,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 
-use crate::Wish;
+use crate::{Moving, Wish};
+
+/// While one of the tabs is dragged. (Not `.json`: the versions that do not know it take those for a tab.)
+const MOVING: &str = "now.moving";
 
 /// More than this is not a place of a tab.
 const MOST: u64 = 4096;
@@ -24,6 +27,18 @@ pub fn folder() -> Option<PathBuf> {
     Some(base?.join("Perecix").join("tabs"))
 }
 
+/// What is seen of the tab another app drags.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Seen {
+    /// None is dragged, or not any more.
+    Nothing,
+    Moving(Moving),
+    /// That app has ended while it was dragging.
+    Gone,
+    /// It could not be read just now.
+    Unsure,
+}
+
 /// A lock that lasts while this is kept (or while the program runs).
 pub struct Held(#[allow(dead_code)] File);
 
@@ -31,6 +46,7 @@ pub struct Shared {
     dir: PathBuf,
     app: String,
     written: Mutex<Option<Wish>>,
+    moving: Mutex<Option<Moving>>,
     _alive: Option<Held>,
 }
 
@@ -51,7 +67,13 @@ impl Shared {
     /// `app`: a short name in small letters. If the folder can't be used, the app goes on alone.
     pub fn open(dir: PathBuf, app: &str) -> Self {
         let _ = fs::create_dir_all(&dir);
-        Self { _alive: lock(&dir, app), dir, app: app.into(), written: Mutex::default() }
+        let me = Self { _alive: lock(&dir, app), dir, app: app.into(), written: Mutex::default(), moving: Mutex::default() };
+        // It may have ended while its tab was being dragged.
+        let file = me.dir.join(MOVING);
+        if fs::read(&file).ok().and_then(|b| serde_json::from_slice::<Moving>(&b).ok()).is_some_and(|m| m.wish.app == app) {
+            let _ = fs::remove_file(&file);
+        }
+        me
     }
 
     /// Tells the others where my tab would like to be; `None`: it is not shown.
@@ -85,6 +107,44 @@ impl Shared {
         out
     }
 
+    /// Tells the others where my tab is being dragged; `None`: it has been let go. (Its new wish is to be published before.)
+    pub fn tell(&self, moving: Option<&Moving>) {
+        let mut last = self.moving.lock().unwrap_or_else(|e| e.into_inner());
+        if last.as_ref() == moving {
+            return;
+        }
+        let file = self.dir.join(MOVING);
+        // On Windows it can't be replaced or deleted in the moment when somebody reads it.
+        let done = (0..5).any(|i| {
+            std::thread::sleep(Duration::from_millis(i));
+            match moving {
+                Some(m) => write(&file, m).is_ok(),
+                None => fs::remove_file(&file).map_or_else(|e| e.kind() == io::ErrorKind::NotFound, |()| true),
+            }
+        });
+        if done {
+            *last = moving.cloned();
+        }
+    }
+
+    /// The tab of another app that is being dragged now.
+    pub fn moving(&self) -> Seen {
+        let file = self.dir.join(MOVING);
+        match fs::metadata(&file) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Seen::Nothing,
+            Ok(m) if m.is_file() && m.len() <= MOST => {}
+            _ => return Seen::Unsure,
+        }
+        let Some(m) = fs::read(&file).ok().and_then(|b| serde_json::from_slice::<Moving>(&b).ok()).filter(Moving::sane) else { return Seen::Unsure };
+        if m.wish.app == self.app {
+            Seen::Nothing
+        } else if self.running(&m.wish.app) {
+            Seen::Moving(m)
+        } else {
+            Seen::Gone
+        }
+    }
+
     /// Whether that app runs, or somebody holds the lock of that name.
     pub fn running(&self, name: &str) -> bool {
         File::open(self.dir.join(format!("{name}.lock"))).is_ok_and(|f| matches!(f.try_lock_shared(), Err(TryLockError::WouldBlock)))
@@ -97,9 +157,9 @@ impl Shared {
 }
 
 /// In one step, so that nobody reads half of it.
-fn write(file: &Path, w: &Wish) -> io::Result<()> {
+fn write(file: &Path, what: &impl serde::Serialize) -> io::Result<()> {
     let part = file.with_extension("part");
-    fs::write(&part, serde_json::to_vec(w)?)?;
+    fs::write(&part, serde_json::to_vec(what)?)?;
     fs::rename(&part, file)
 }
 
@@ -133,6 +193,22 @@ mod tests {
             fs::write(dir.join("safe.json"), bad).unwrap();
             assert!(b.others().is_empty(), "{}", &bad[..bad.len().min(40)]);
         }
+        // While one is dragged.
+        let moving = Moving { wish: wish("notes"), places: vec![("safe".into(), 0.5)] };
+        assert_eq!(a.moving(), Seen::Nothing);
+        b.tell(Some(&moving));
+        assert_eq!((a.moving(), b.moving()), (Seen::Moving(moving.clone()), Seen::Nothing));
+        assert!(b.others().is_empty(), "it is not taken for a tab");
+        b.tell(None);
+        assert_eq!(a.moving(), Seen::Nothing);
+        b.tell(Some(&moving));
+        drop(b);
+        assert_eq!(a.moving(), Seen::Gone);
+        let b = Shared::open(dir.clone(), "notes");
+        assert_eq!(a.moving(), Seen::Nothing, "it has started again");
+        fs::write(dir.join(MOVING), r#"{"wish":1}"#).unwrap();
+        assert_eq!(a.moving(), Seen::Unsure);
+
         let h = b.hold("notes-out").unwrap();
         assert!(a.running("notes-out") && !a.running("nothing"));
         drop(h);

@@ -27,10 +27,15 @@ pub fn rect(w: &WebviewWindow) -> Option<Rect> {
 
 /// Moves and resizes a window, if it is not there yet.
 pub fn put(w: &WebviewWindow, r: &Rect, zoom: f64) {
-    if rect(w).is_some_and(|now| [now.x - r.x, now.y - r.y, now.w - r.w, now.h - r.h].iter().all(|d| d.abs() < 1.0)) {
+    let now = rect(w);
+    let same = |d: [f64; 2], most: f64| d.iter().all(|d| d.abs() < most);
+    let sized = now.is_some_and(|now| same([now.w - r.w, now.h - r.h], 1.0));
+    if sized && now.is_some_and(|now| same([now.x - r.x, now.y - r.y], 0.5)) {
         return;
     }
-    let _ = w.set_size(LogicalSize::new(r.w / zoom, r.h / zoom));
+    if !sized {
+        let _ = w.set_size(LogicalSize::new(r.w / zoom, r.h / zoom));
+    }
     let _ = if cfg!(target_os = "macos") {
         w.set_position(LogicalPosition::new(r.x, r.y))
     } else {
@@ -38,7 +43,15 @@ pub fn put(w: &WebviewWindow, r: &Rect, zoom: f64) {
     };
 }
 
+/// For tests: a pointer (and whether its button is down) in the place of the real one.
+#[cfg(feature = "pointer")]
+pub static POINTER: std::sync::Mutex<Option<(f64, f64, bool)>> = std::sync::Mutex::new(None);
+
 pub fn cursor(app: &AppHandle) -> Option<(f64, f64)> {
+    #[cfg(feature = "pointer")]
+    if let Some((x, y, _)) = *POINTER.lock().ok()? {
+        return Some((x, y));
+    }
     let (p, k) = (app.cursor_position().ok()?, unit(app.primary_monitor().ok()??.scale_factor()));
     Some((p.x / k, p.y / k))
 }
