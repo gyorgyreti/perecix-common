@@ -10,7 +10,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, WebviewWindow};
 
-use crate::screen::{area, cursor, find, monitor_at, put, rect, wish, zoom};
+use crate::screen::{area, cursor, find, frame, monitor_at, rect, wish, zoom, STEADY};
 use crate::{Glide, Hold, Moving, Rect, Seen, Settled, Shared, Wish, EDGES};
 
 /// The page has faded the tab out on the old edge by then, and shows it on the new one after this.
@@ -65,7 +65,7 @@ struct Now {
     to: Option<(Wish, f64)>,
     glide: Option<(Glide, Instant)>,
     hand: Option<Hand>,
-    /// The window is still as large as while it was dragged, until then at least.
+    /// The window is still as large (or as much of it is there) as while it was dragged, until then at least.
     loose: Option<Instant>,
     /// It was let go before its window got to the new edge.
     hop: bool,
@@ -74,6 +74,24 @@ struct Now {
     /// The others' files are read again then.
     look: Option<Instant>,
     screens: Vec<[f64; 4]>,
+    /// What is there of the window (`frame`); `None`: all of it.
+    part: Option<Rect>,
+}
+
+/// The window for the tab at `to`, and what is there of it: all while it is dragged (`loose`), otherwise only the tab.
+fn seen(to: &Wish, k: f64, loose: bool) -> (Rect, Option<Rect>) {
+    match (loose, STEADY) {
+        (true, _) => (to.loose(k), None),
+        (false, true) => (to.loose(k), Some(to.inside(k))),
+        (false, false) => (to.rect(to.start(), to.long, to.short), None),
+    }
+}
+
+impl Now {
+    fn put(&mut self, w: &WebviewWindow, (at, part): (Rect, Option<Rect>), k: f64) {
+        self.part = part;
+        frame(w, &at, part, k);
+    }
 }
 
 pub struct Seat {
@@ -106,13 +124,14 @@ impl Seat {
         n.hand.is_some() || n.loose.is_some() || n.moving.is_some()
     }
 
-    /// Where the tab itself is. (While it is dragged its window is larger.)
+    /// Where the tab itself is. (Its window may be larger.)
     pub fn rect(&self, w: &WebviewWindow) -> Option<Rect> {
         let n = self.now();
         let to = n.to.as_ref().filter(|_| n.loose.is_some()).map(|(to, _)| to.rect(to.start(), to.long, to.short));
+        let part = n.part;
         // The main thread answers this one, and it may be waiting for `now`.
         drop(n);
-        to.or_else(|| rect(w))
+        to.or_else(|| rect(w).map(|r| part.map_or(r, |p| within(&r, &p))))
     }
 
     /// So long can the watching thread sleep.
@@ -138,14 +157,14 @@ impl Seat {
         let near = n.to.replace((to.clone(), k)).is_some_and(|(was, _)| was.edge == to.edge && was.area == to.area && was.long == to.long);
         if n.loose.is_some() && std::mem::take(&mut n.hop) {
             n.glide = None;
-            put(w, &to.loose(k), k);
+            n.put(w, seen(&to, k, true), k);
         } else if n.loose.is_some() || near && w.is_visible().unwrap_or(false) {
             if n.glide.is_none() {
                 n.glide = rect(w).map(|r| (Glide::from(&r), Instant::now()));
             }
         } else {
             n.glide = None;
-            put(w, &to.rect(to.start(), to.long, to.short), k);
+            n.put(w, seen(&to, k, false), k);
         }
     }
 
@@ -158,12 +177,12 @@ impl Seat {
         }
         if n.glide.is_none() && n.loose.is_some_and(|t| Instant::now() >= t) {
             n.loose = None;
-            put(w, &to.rect(to.start(), to.long, to.short), k);
+            n.put(w, seen(&to, k, false), k);
             // The others have seen by now where they stay.
             self.shared.tell(None);
             return true;
         }
-        let end = if n.loose.is_some() { to.loose(k) } else { to.rect(to.start(), to.long, to.short) };
+        let (end, part) = seen(&to, k, n.loose.is_some());
         let Some((glide, at)) = &mut n.glide else { return false };
         let secs = at.elapsed().as_secs_f64().min(0.05);
         *at = Instant::now();
@@ -171,7 +190,7 @@ impl Seat {
         if r.is_none() {
             n.glide = None;
         }
-        put(w, &r.unwrap_or(end), k);
+        n.put(w, (r.unwrap_or(end), part), k);
         true
     }
 
@@ -231,10 +250,12 @@ impl Seat {
             n.others = self.shared.others();
         }
         (n.glide, n.moving, n.loose) = (None, None, None);
+        // Where it is now: it may be on its way.
+        let r = n.part.map_or(r, |p| within(&r, &p));
         let hold = Hold::new(&to, &n.others, &r, at);
         let monitor = monitor_at(app, r.x + r.w / 2.0, r.y + r.h / 2.0).and_then(|m| m.name().cloned()).unwrap_or_else(|| spot.monitor.clone());
         let _ = w.set_always_on_top(true);
-        put(w, &to.loose(k), k);
+        n.put(w, seen(&to, k, true), k);
         n.hop = false;
         n.hand = Some(Hand { spot: Spot { monitor, ratio: to.ratio, ..spot.clone() }, hold, moving: Moving { wish: to, places: Vec::new() }, hop: None });
     }
@@ -244,7 +265,7 @@ impl Seat {
         let Some((x, y)) = cursor(app) else { return false };
         let Some(m) = monitor_at(app, x, y).or_else(|| find(app, "")) else { return false };
         let mut n = self.now();
-        let Some(hand) = &mut n.hand else { return false };
+        let Now { hand: Some(hand), part, .. } = &mut *n else { return false };
         let k = zoom(&m);
         let mut mine = Wish { moved: hand.spot.moved, ..wish(self.app, self.rank, &m, &hand.spot.edge, hand.spot.ratio, 0) };
         let places = hand.hold.follow(&mut mine, (x, y), k);
@@ -257,7 +278,8 @@ impl Seat {
         let there = hand.hop.is_none_or(|t| Instant::now() >= t);
         if there {
             hand.hop = None;
-            put(w, &mine.loose(k), k);
+            *part = None;
+            frame(w, &mine.loose(k), None, k);
         }
         hand.moving = Moving { wish: mine.clone(), places };
         self.shared.tell(Some(&hand.moving));
@@ -282,6 +304,10 @@ impl Seat {
         n.hop = hop.is_some();
         Some(spot)
     }
+}
+
+fn within(window: &Rect, part: &Rect) -> Rect {
+    Rect { x: window.x + part.x, y: window.y + part.y, ..*part }
 }
 
 #[cfg(test)]
