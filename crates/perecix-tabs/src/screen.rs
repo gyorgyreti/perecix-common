@@ -30,98 +30,109 @@ pub fn rect(w: &WebviewWindow) -> Option<Rect> {
 pub const STEADY: bool = cfg!(any(windows, target_os = "macos"));
 
 /// Puts the window so that its page is at `page`, but only this `part` of it (from its corner) is there: neither seen nor
-/// clicked elsewhere. On Windows the window is as large as the page, and is cut to that part; on a Mac it is as large as the
-/// part, and the page hangs over it. On the main thread.
+/// clicked elsewhere. The window is as large as the part, and the page hangs over it. On the main thread.
 pub fn frame(w: &WebviewWindow, page: &Rect, part: Option<Rect>, zoom: f64) {
+    let seen = part.map_or(*page, |p| Rect { x: page.x + p.x, y: page.y + p.y, ..p });
     #[cfg(target_os = "macos")]
-    {
-        let _ = zoom;
-        mac::frame(w, page, &part.map_or(*page, |p| Rect { x: page.x + p.x, y: page.y + p.y, ..p }));
-    }
-    #[cfg(not(target_os = "macos"))]
-    put(w, page, zoom);
+    mac::frame(w, page, &seen);
     #[cfg(windows)]
-    cut(w, part);
+    win::frame(w, page, &seen);
+    #[cfg(any(windows, target_os = "macos"))]
+    let _ = zoom;
+    #[cfg(not(any(windows, target_os = "macos")))]
+    put(w, &seen, zoom);
 }
 
 /// Where the page is of which this `part` is there.
 pub fn page(w: &WebviewWindow, part: Option<Rect>) -> Option<Rect> {
-    let (r, p) = (rect(w)?, part.filter(|_| cfg!(target_os = "macos")));
-    Some(p.map_or(r, |p| Rect { x: r.x - p.x, y: r.y - p.y, ..r }))
+    let r = rect(w)?;
+    Some(part.map_or(r, |p| Rect { x: r.x - p.x, y: r.y - p.y, ..r }))
 }
 
 #[cfg(windows)]
-fn cut(w: &WebviewWindow, part: Option<Rect>) {
+mod win {
     use std::ffi::c_void;
     use std::ptr::null_mut;
-    #[link(name = "gdi32")]
-    extern "system" {
-        fn CreateRectRgn(left: i32, top: i32, right: i32, bottom: i32) -> *mut c_void;
-        fn DeleteObject(it: *mut c_void) -> i32;
-        fn EqualRgn(a: *mut c_void, b: *mut c_void) -> i32;
-    }
-    #[link(name = "user32")]
-    extern "system" {
-        fn GetWindowRgn(window: *mut c_void, into: *mut c_void) -> i32;
-        fn SetWindowRgn(window: *mut c_void, region: *mut c_void, redraw: i32) -> i32;
-    }
-    let Ok(h) = w.hwnd() else { return };
-    bare(h.0 as _);
-    // SAFETY: the window is ours; it takes over the region it gets, the others are deleted here.
-    unsafe {
-        let now = CreateRectRgn(0, 0, 0, 0);
-        // 0: it has none.
-        let has = GetWindowRgn(h.0 as _, now) != 0;
-        let to = part.map_or(null_mut(), |r| CreateRectRgn(r.x as i32, r.y as i32, (r.x + r.w) as i32, (r.y + r.h) as i32));
-        let same = if to.is_null() { !has } else { has && EqualRgn(now, to) != 0 };
-        DeleteObject(now);
-        if !same {
-            SetWindowRgn(h.0 as _, to, 1);
-        } else if !to.is_null() {
-            DeleteObject(to);
-        }
-    }
-}
+    use std::sync::atomic::{AtomicBool, AtomicI32, Ordering::Relaxed};
 
-/// Takes away the frame and the title that the window has, though they are never seen: once it is cut, Windows would draw them,
-/// as old ones, over what is transparent.
-#[cfg(windows)]
-fn bare(window: *mut std::ffi::c_void) {
-    use std::ffi::c_void;
-    type Proc = unsafe extern "system" fn(*mut c_void, u32, usize, isize, usize, usize) -> isize;
+    use tauri::WebviewWindow;
+
+    use crate::Rect;
+
+    type Window = *mut c_void;
+    type Proc = unsafe extern "system" fn(Window, u32, usize, isize, usize, usize) -> isize;
     #[link(name = "comctl32")]
     extern "system" {
-        fn DefSubclassProc(window: *mut c_void, what: u32, w: usize, l: isize) -> isize;
-        fn GetWindowSubclass(window: *mut c_void, proc: Proc, id: usize, data: *mut usize) -> i32;
-        fn SetWindowSubclass(window: *mut c_void, proc: Proc, id: usize, data: usize) -> i32;
+        fn DefSubclassProc(window: Window, what: u32, w: usize, l: isize) -> isize;
+        fn SetWindowSubclass(window: Window, proc: Proc, id: usize, data: usize) -> i32;
     }
     #[link(name = "user32")]
     extern "system" {
-        fn GetWindowLongW(window: *mut c_void, what: i32) -> u32;
-        fn SetWindowLongW(window: *mut c_void, what: i32, to: u32) -> u32;
+        fn FindWindowExW(parent: Window, after: Window, class: *const u16, title: *const u16) -> Window;
+        fn GetWindowRect(window: Window, into: *mut [i32; 4]) -> i32;
+        fn SetWindowPos(window: Window, after: Window, x: i32, y: i32, w: i32, h: i32, how: u32) -> i32;
     }
-    const STYLE: i32 = -16;
-    // WS_CAPTION, WS_SYSMENU, WS_THICKFRAME, WS_MINIMIZEBOX, WS_MAXIMIZEBOX
-    const FRAME: u32 = 0x00C0_0000 | 0x0008_0000 | 0x0004_0000 | 0x0002_0000 | 0x0001_0000;
-    // Tauri would put them back.
-    unsafe extern "system" fn proc(window: *mut c_void, what: u32, w: usize, l: isize, _id: usize, _data: usize) -> isize {
-        const WM_STYLECHANGING: u32 = 0x007C;
-        let r = DefSubclassProc(window, what, w, l);
-        if what == WM_STYLECHANGING && w as i32 == STYLE {
-            // STYLESTRUCT: the old one and the new one.
-            (*(l as *mut [u32; 2]))[1] &= !FRAME;
-        }
-        r
+    /// SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_NOCOPYBITS
+    const HOW: u32 = 0x0004 | 0x0010 | 0x0200 | 0x0100;
+    const SWP_NOSIZE: u32 = 0x0001;
+
+    /// Where the page begins in the window. (An app has one tab.)
+    static AT: [AtomicI32; 2] = [AtomicI32::new(0), AtomicI32::new(0)];
+    /// The page gets the size of the window now.
+    static FIT: AtomicBool = AtomicBool::new(false);
+
+    /// The page in the window. (The webview has a window of its own in it.)
+    unsafe fn inner(window: Window) -> Window {
+        let class: Vec<u16> = "WRY_WEBVIEW\0".encode_utf16().collect();
+        FindWindowExW(window, null_mut(), class.as_ptr(), std::ptr::null())
     }
-    // SAFETY: on the main thread, whose window this is.
-    unsafe {
-        let mut data = 0;
-        if GetWindowSubclass(window, proc, 1, &mut data) == 0 {
-            SetWindowSubclass(window, proc, 1, 0);
+    unsafe fn place_page(window: Window) {
+        let page = inner(window);
+        let ([x, y], mut now, mut out) = (AT.each_ref().map(|v| v.load(Relaxed)), [0; 4], [0; 4]);
+        if !page.is_null() && GetWindowRect(page, &mut now) != 0 && GetWindowRect(window, &mut out) != 0 && [now[0] - out[0], now[1] - out[1]] != [x, y] {
+            SetWindowPos(page, null_mut(), x, y, 0, 0, HOW | SWP_NOSIZE);
         }
-        let style = GetWindowLongW(window, STYLE);
-        if style & FRAME != 0 {
-            SetWindowLongW(window, STYLE, style & !FRAME);
+    }
+
+    unsafe extern "system" fn watch(window: Window, what: u32, w: usize, l: isize, _id: usize, _data: usize) -> isize {
+        const WM_SIZE: u32 = 0x0005;
+        const WM_WINDOWPOSCHANGED: u32 = 0x0047;
+        if !FIT.load(Relaxed) {
+            match what {
+                // The page would be made as large as the window.
+                WM_SIZE => return 0,
+                // Before anybody else hears of it: the two are never seen apart.
+                WM_WINDOWPOSCHANGED => place_page(window),
+                _ => {}
+            }
+        }
+        DefSubclassProc(window, what, w, l)
+    }
+
+    /// The window at `seen`, the page at `page`, in one step.
+    pub fn frame(w: &WebviewWindow, page: &Rect, seen: &Rect) {
+        let Ok(h) = w.hwnd() else { return };
+        let window: Window = h.0 as _;
+        let whole = |r: &Rect| [r.x, r.y, r.w, r.h].map(|v| v.round() as i32);
+        let ([px, py, pw, ph], [x, y, sw, sh]) = (whole(page), whole(seen));
+        // SAFETY: the window is ours, and this is its thread.
+        unsafe {
+            // Once more is no trouble.
+            SetWindowSubclass(window, watch, 1, 0);
+            let mut now = [0; 4];
+            let it = inner(window);
+            if !it.is_null() && GetWindowRect(it, &mut now) != 0 && [now[2] - now[0], now[3] - now[1]] != [pw, ph] {
+                AT.iter().for_each(|v| v.store(0, Relaxed));
+                FIT.store(true, Relaxed);
+                SetWindowPos(window, null_mut(), px, py, pw, ph, HOW);
+                FIT.store(false, Relaxed);
+            }
+            AT[0].store(px - x, Relaxed);
+            AT[1].store(py - y, Relaxed);
+            if GetWindowRect(window, &mut now) != 0 && now != [x, y, x + sw, y + sh] {
+                SetWindowPos(window, null_mut(), x, y, sw, sh, HOW);
+            }
+            place_page(window);
         }
     }
 }
@@ -129,7 +140,7 @@ fn bare(window: *mut std::ffi::c_void) {
 #[cfg(target_os = "macos")]
 mod mac {
     use objc2::runtime::AnyObject;
-    use objc2::{class, msg_send};
+    use objc2::{class, msg_send, sel};
     use objc2_core_foundation::{CGPoint, CGRect, CGSize};
     use tauri::WebviewWindow;
 
@@ -159,8 +170,12 @@ mod mac {
                 let _: () = msg_send![class!(CATransaction), begin];
                 let _: () = msg_send![class!(CATransaction), setDisableActions: true];
                 if was != at {
-                    // Its size does not follow the window's.
+                    // Its size does not follow the window's, and what hangs over is no reason to begin lower: it would take that
+                    // for the place of a title.
                     let _: () = msg_send![web, setAutoresizingMask: 0usize];
+                    if msg_send![web, respondsToSelector: sel!(_setAutomaticallyAdjustsContentInsets:)] {
+                        let _: () = msg_send![web, _setAutomaticallyAdjustsContentInsets: false];
+                    }
                     let _: () = msg_send![web, setFrame: at];
                 }
                 if now.size == to.size {
