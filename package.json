@@ -1,6 +1,6 @@
 {
   "name": "perecix-common",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "What the interfaces of the Perecix apps have in common (Svelte 5)",
   "license": "MIT",
   "repository": "github:gyorgyreti/perecix-common",

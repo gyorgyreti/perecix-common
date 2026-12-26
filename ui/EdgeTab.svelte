@@ -61,9 +61,15 @@
 </div>
 
 <style>
+  /* The tab is always in the middle of its window, at the edge, as large as it is. The window is larger while the tab is being
+     dragged (`Wish::loose` in perecix-tabs), so nothing moves on the screen when that changes. */
+  @property --perecix-lift {
+    syntax: '<length>';
+    inherits: false;
+    initial-value: 0px;
+  }
   .tab {
     position: fixed;
-    inset: 0;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -71,7 +77,8 @@
     color: #f8fafc;
     cursor: grab;
     opacity: var(--rest);
-    transition: opacity 0.15s;
+    animation: var(--arrive) 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+    transition: opacity 0.15s, --perecix-lift 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.2s;
   }
   .tab:hover,
   .open,
@@ -79,16 +86,38 @@
   .drag {
     opacity: 1;
   }
-  .right { border-radius: 8px 0 0 8px; }
-  .left { border-radius: 0 8px 8px 0; }
-  .top { border-radius: 0 0 8px 8px; }
-  .bottom { border-radius: 8px 8px 0 0; }
+  .right,
+  .left {
+    top: calc(50% - 42px);
+    width: calc(18px + var(--perecix-lift));
+    height: 84px;
+  }
+  .top,
+  .bottom {
+    left: calc(50% - 42px);
+    width: 84px;
+    height: calc(18px + var(--perecix-lift));
+  }
+  .right { right: 0; border-radius: 8px 0 0 8px; --arrive: perecix-right; }
+  .left { left: 0; border-radius: 0 8px 8px 0; --arrive: perecix-left; }
+  .top { top: 0; border-radius: 0 0 8px 8px; --arrive: perecix-top; }
+  .bottom { bottom: 0; border-radius: 8px 8px 0 0; --arrive: perecix-bottom; }
   span {
     display: flex;
     pointer-events: none;
+    transition: scale 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  /* In the hand it is thicker and casts a shadow; along the edge it stays as long as it will be there. */
+  .drag {
+    --perecix-lift: 8px;
+    box-shadow: 0 3px 14px rgba(0, 0, 0, 0.45), inset 0 0 0 1.5px #a9cdbe;
+    cursor: grabbing;
+  }
+  .drag span {
+    scale: 1.2;
   }
   .flash {
-    animation: flash 0.5s ease-in-out 6;
+    animation: var(--arrive) 0.24s, flash 0.5s ease-in-out 6;
   }
   @keyframes flash {
     0%,
@@ -101,9 +130,23 @@
       box-shadow: inset 0 0 0 3px #fbbf24;
     }
   }
-  .drag {
-    background: #4e7364;
-    box-shadow: inset 0 0 0 2px #a9cdbe;
-    cursor: grabbing;
+  /* At a new edge it slides in. It can't be seen until its window has got there (`HOP` in perecix-tabs). */
+  @keyframes -global-perecix-right {
+    0%, 18% { opacity: 0; translate: 100% 0; }
+  }
+  @keyframes -global-perecix-left {
+    0%, 18% { opacity: 0; translate: -100% 0; }
+  }
+  @keyframes -global-perecix-top {
+    0%, 18% { opacity: 0; translate: 0 -100%; }
+  }
+  @keyframes -global-perecix-bottom {
+    0%, 18% { opacity: 0; translate: 0 100%; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .tab,
+    span {
+      transition: none;
+    }
   }
 </style>
