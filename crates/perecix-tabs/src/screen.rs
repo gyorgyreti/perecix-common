@@ -25,6 +25,32 @@ pub fn rect(w: &WebviewWindow) -> Option<Rect> {
     Some(Rect { x: f64::from(p.x) / k, y: f64::from(p.y) / k, w: f64::from(s.width) / k, h: f64::from(s.height) / k })
 }
 
+/// The window of the tab keeps its size, and only what is seen of it and can be clicked changes (`cut`). On Windows a page is
+/// not seen for a moment, or is seen at a wrong place, whenever its window gets another size.
+pub const STEADY: bool = cfg!(windows);
+
+/// Only this part of the window is there: neither seen nor clicked elsewhere. `None`: all of it. (Only on Windows.)
+pub fn cut(w: &WebviewWindow, part: Option<Rect>) {
+    #[cfg(windows)]
+    if let Ok(h) = w.hwnd() {
+        #[link(name = "gdi32")]
+        extern "system" {
+            fn CreateRectRgn(left: i32, top: i32, right: i32, bottom: i32) -> *mut std::ffi::c_void;
+        }
+        #[link(name = "user32")]
+        extern "system" {
+            fn SetWindowRgn(window: *mut std::ffi::c_void, region: *mut std::ffi::c_void, redraw: i32) -> i32;
+        }
+        // SAFETY: the window is ours, and it takes the region over.
+        unsafe {
+            let region = part.map_or(std::ptr::null_mut(), |r| CreateRectRgn(r.x as i32, r.y as i32, (r.x + r.w) as i32, (r.y + r.h) as i32));
+            SetWindowRgn(h.0 as _, region, 1);
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = (w, part);
+}
+
 /// Moves and resizes a window, if it is not there yet.
 pub fn put(w: &WebviewWindow, r: &Rect, zoom: f64) {
     let now = rect(w);

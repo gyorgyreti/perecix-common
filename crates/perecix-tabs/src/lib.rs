@@ -89,10 +89,15 @@ impl Wish {
             _ => Rect { x: x + w - short, y: y + at, w: short, h: long },
         }
     }
-    /// Its window while it is dragged: the tab itself is in the middle of it, at the edge.
+    /// Its window while it is dragged (on Windows always, see `screen::STEADY`): the tab itself is in the middle of it, at the edge.
     pub fn loose(&self, scale: f64) -> Rect {
         let room = (DRAG_ROOM * scale).round();
         self.rect(self.start() - room, self.long + 2.0 * room, (DRAG_SHORT * scale).round() + room)
+    }
+    /// Where the tab itself is in that window, from the window's corner.
+    pub fn inside(&self, scale: f64) -> Rect {
+        let (all, tab) = (self.loose(scale), self.rect(self.start(), self.long, self.short));
+        Rect { x: tab.x - all.x, y: tab.y - all.y, ..tab }
     }
     /// The nearest place to the wish that covers none of `taken`; if there is none, the wish itself.
     fn free(&self, taken: &[Rect]) -> f64 {
@@ -628,6 +633,8 @@ mod tests {
             assert!(r.x >= 0.0 && r.x + r.w <= 1000.0 && r.y >= 25.0 && r.y + r.h <= 909.0);
             let l = w.loose(1.0);
             assert!(l.covers(&r) && (l.w.max(l.h), l.w.min(l.h)) == (120.0, 44.0), "{l:?}");
+            let i = w.inside(1.0);
+            assert_eq!(Rect { x: l.x + i.x, y: l.y + i.y, ..i }, r);
         }
         // On the line between two edges it keeps to the one where it is.
         let mut w = wish("safe", "right", 0.5, 0);
