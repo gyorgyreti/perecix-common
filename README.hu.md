@@ -14,10 +14,17 @@ Forráskód, amelyet az appok magukba építenek; itt nincs mit telepíteni.
   - `Logo.svelte`: a logó a közös szabály szerint; a jelét az app adja meg
   - `EdgeTab.svelte`: a fül
   - `PanelCard.svelte`, `PanelRow.svelte`: a fülből nyíló panel, és amit rajta választani lehet
+  - `NavItem.svelte`: a főablak menüjének egy eleme
+  - `MessageBar.svelte`: újdonság, figyelmeztetés vagy hiba az ablakban
+  - `SettingsCard.svelte`, `SettingsRow.svelte`: a beállítások egy kártyája, és rajta egy beállítás
+  - `AppWindow.svelte`: a teljes főablak: a logó, a menü (a `NavTitle.svelte` egy csoport címe benne) és a tartalom
+  - `Toolbar.svelte`, `Cards.svelte`, `Card.svelte`, `EmptyState.svelte`: a tartalom részei
+  - `Confirm.svelte`, `Dialog.svelte`: kérdés a gombok helyén, illetve az ablak fölött
+  - `SettingsPage.svelte`, `AboutCard.svelte`: a beállítások a lapjaikkal, és az app névjegye
 
 A Storybook (`stories`, `.storybook`) ezeket a részeket mutatja meg a böngészőben, app nélkül. Az appokba kerülő csomagban nincs benne.
 
-Ami csak hasonlít, az az appokban marad: a beállítások, a főablakok, az ikonok.
+Ami csak hasonlít, az az appokban marad: az ablakok és a beállítások tartalma, az ikonok.
 
 ## Használat
 
