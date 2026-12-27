@@ -11,6 +11,10 @@
     note: 'M5 4h14v10l-6 6H5zM19 14h-6v6',
     check: 'm5 12 5 5 9-10',
     pin: 'M9 4h6l-1 6 3 3H7l3-3-1-6zM12 13v7',
+    camera: 'M4 7h4l2-3h4l2 3h4v12H4zM12 16a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z',
+    grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+    lock: 'M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3',
+    star: 'M12 4l2.5 5.2 5.5.8-4 4 1 5.6-5-2.7-5 2.7 1-5.6-4-4 5.5-.8z',
   };
   type IconName = keyof typeof paths;
   let { name, size = 18 }: { name: IconName; size?: number } = $props();
