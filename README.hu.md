@@ -16,8 +16,8 @@ Forráskód, amelyet az appok magukba építenek; itt nincs mit telepíteni.
   - `PanelCard.svelte`, `PanelRow.svelte`: a fülből nyíló panel, és amit rajta választani lehet
   - `NavItem.svelte`: a főablak menüjének egy eleme
   - `MessageBar.svelte`: újdonság, figyelmeztetés vagy hiba az ablakban
-  - `SettingsCard.svelte`, `SettingsRow.svelte`: a beállítások egy kártyája, és rajta egy beállítás
-  - `AppWindow.svelte`: a teljes főablak: a logó, a menü (a `NavTitle.svelte` egy csoport címe benne) és a tartalom
+  - `SettingsCard.svelte`, `SettingsRow.svelte`, `SettingsBlock.svelte`: a beállítások egy kártyája, rajta egy beállítás, és egy kötetlenebb rész szövegeknek és űrlapoknak
+  - `AppWindow.svelte`: a teljes főablak: a logó, a menü (a `NavTitle.svelte` egy csoport címe benne, a `NavStatus.svelte` egy sor arról, hogyan áll valami) és a tartalom; telefonon a menü beúszik
   - `Toolbar.svelte`, `Cards.svelte`, `Card.svelte`, `EmptyState.svelte`: a tartalom részei
   - `Confirm.svelte`, `Dialog.svelte`: kérdés a gombok helyén, illetve az ablak fölött
   - `SettingsPage.svelte`, `AboutCard.svelte`: a beállítások a lapjaikkal, és az app névjegye

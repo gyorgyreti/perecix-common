@@ -32,6 +32,11 @@
       <div style="height: 110px; background: #bfdbfe"></div>
       {#snippet foot()}<Confirm text="Delete it?" yes="Delete" no="Cancel" onyes={() => {}} onno={() => {}} />{/snippet}
     </Card>
+    <Card>
+      <div style="height: 110px; background: #bbf7d0"></div>
+      {#snippet foot()}<b style="flex: 1">Its settings are open</b>{/snippet}
+      {#snippet more()}<label><input type="checkbox" checked /> Always on top</label>{/snippet}
+    </Card>
   </Cards>
 </Story>
 

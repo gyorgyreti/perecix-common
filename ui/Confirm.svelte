@@ -11,9 +11,12 @@
 </script>
 
 <div role="alertdialog" aria-label={text}>
-  <span>{text}</span>
-  <button type="button" class="btn small" onclick={onno}>{no}</button>
-  <button type="button" class="btn small danger" onclick={onyes}>{yes}</button>
+  <span class="text">{text}</span>
+  <!-- The two stay beside each other, also where there is no room for them after the question. -->
+  <span class="buttons">
+    <button type="button" class="btn small" onclick={onno}>{no}</button>
+    <button type="button" class="btn small danger" onclick={onyes}>{yes}</button>
+  </span>
 </div>
 
 <style>
@@ -24,7 +27,12 @@
     align-items: center;
     gap: 8px;
   }
-  span {
+  .buttons {
+    display: flex;
+    gap: 8px;
+    margin-left: auto;
+  }
+  .text {
     flex: 1 1 100px;
     min-width: 0;
     overflow-wrap: anywhere;
