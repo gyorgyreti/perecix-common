@@ -10,10 +10,10 @@
 //! Whether an app is running is told by a lock on its `.lock` file, which the system lets go when the program ends, even
 //! if it crashes. An app that does not know about this (an older version) has no file, and is not seen.
 
-#[cfg(feature = "screen")]
-pub mod screen;
-#[cfg(feature = "screen")]
-pub mod seat;
+#[cfg(feature = "window")]
+mod screen;
+#[cfg(feature = "window")]
+mod seat;
 mod shared;
 #[cfg(feature = "window")]
 pub mod window;

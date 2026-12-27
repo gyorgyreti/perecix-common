@@ -7,7 +7,7 @@ and [Perecix Capture](https://github.com/gyorgyreti/perecix-capture) have in com
 place only. It is source code that the apps build into themselves; there is nothing to install here.
 
 - `crates/perecix-tabs`: the tab at the edge of the screen, which keeps beside the tabs of the other Perecix apps. The feature
-  `screen` adds the screens, the pointer and moving the tab (`seat`), `window` the windows of the tab and its panel, `pointer` is only for tests.
+  `window` adds the windows of the tab and its panel, and dragging it; `pointer` is only for tests.
 - `crates/perecix-desktop`: updating from the GitHub releases, and starting with the system
 - `ui`: the interface's parts (Svelte 5)
   - `base.css`: the colours, light and dark, and the basic elements
@@ -27,14 +27,14 @@ without an account or a key.
 `Cargo.toml`:
 
 ```toml
-perecix-tabs = { git = "https://github.com/gyorgyreti/perecix-common", tag = "v2.1.2", features = ["window"] }
-perecix-desktop = { git = "https://github.com/gyorgyreti/perecix-common", tag = "v2.1.2" }
+perecix-tabs = { git = "https://github.com/gyorgyreti/perecix-common", tag = "v3.0.0", features = ["window"] }
+perecix-desktop = { git = "https://github.com/gyorgyreti/perecix-common", tag = "v3.0.0" }
 ```
 
 `package.json`:
 
 ```json
-"perecix-common": "https://github.com/gyorgyreti/perecix-common/releases/download/v2.1.2/perecix-common-2.1.2.tgz"
+"perecix-common": "https://github.com/gyorgyreti/perecix-common/releases/download/v3.0.0/perecix-common-3.0.0.tgz"
 ```
 
 npm 12 downloads a package from an address only if the project allows it: `allow-remote=root` in the `.npmrc` beside the

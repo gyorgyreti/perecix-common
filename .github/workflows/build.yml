@@ -26,8 +26,6 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with: { save-if: "${{ github.ref == 'refs/heads/main' }}" }
       - run: cargo test --locked --workspace --all-features
-      # As Perecix Safe uses it.
-      - run: cargo check --locked -p perecix-tabs --features screen
 
   ui:
     runs-on: ubuntu-latest

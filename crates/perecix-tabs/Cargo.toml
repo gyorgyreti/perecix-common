@@ -7,10 +7,8 @@ repository.workspace = true
 description = "The tabs of the Perecix apps at the edge of the screen: they keep beside each other"
 
 [features]
-# Where the screens, the windows and the pointer are, and moving the window of the tab.
-screen = ["dep:tauri"]
-# The tab's and its panel's windows too (Perecix Safe has its own).
-window = ["screen", "dep:parking_lot", "dep:windows-sys"]
+# The windows of the tab and its panel.
+window = ["dep:tauri", "dep:parking_lot", "dep:windows-sys"]
 # For tests only: they can move a pointer that is not the real one.
 pointer = ["window"]
 
