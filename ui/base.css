@@ -189,6 +189,10 @@ button {
 .input:disabled {
   opacity: 0.55;
 }
+/* What the browser draws in a field, such as the calendar sign of a date. It gives way to any rule of the app. */
+:where(:root[data-theme='dark']) :where(.input, input[type='date'], input[type='time']) {
+  color-scheme: dark;
+}
 /* With an arrow of its own, because the system's drop-down does not follow the dark theme in every web view. */
 select.input {
   appearance: none;
