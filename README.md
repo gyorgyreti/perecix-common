@@ -15,6 +15,8 @@ place only. It is source code that the apps build into themselves; there is noth
   - `EdgeTab.svelte`: the tab
   - `PanelCard.svelte`, `PanelRow.svelte`: the panel that opens from the tab, and what can be chosen on it
 
+The Storybook (`stories`, `.storybook`) shows these parts in the browser, without an app. It is not in the package the apps get.
+
 What only looks alike stays in the apps: the settings, the main windows, the icons.
 
 ## Using it
@@ -57,6 +59,13 @@ npm 12 downloads a package from an address only if the project allows it: `allow
 ```
 cargo test --workspace --all-features
 npm ci && npm run check
+```
+
+The Storybook, at http://localhost:6006 (`npm ci` is needed only the first time, and when the packages have changed):
+
+```
+npm ci
+npm run storybook
 ```
 
 License: MIT

@@ -15,6 +15,8 @@ Forráskód, amelyet az appok magukba építenek; itt nincs mit telepíteni.
   - `EdgeTab.svelte`: a fül
   - `PanelCard.svelte`, `PanelRow.svelte`: a fülből nyíló panel, és amit rajta választani lehet
 
+A Storybook (`stories`, `.storybook`) ezeket a részeket mutatja meg a böngészőben, app nélkül. Az appokba kerülő csomagban nincs benne.
+
 Ami csak hasonlít, az az appokban marad: a beállítások, a főablakok, az ikonok.
 
 ## Használat
@@ -31,5 +33,14 @@ Az npm 12 csak akkor tölt le csomagot egy címről, ha a projekt engedi: ehhez 
    ezek írják be a zárolófájlokba.
 2. Amikor a `main` ágon van, kapjon `vX.Y.Z` címkét: a Release munkafolyamat leteszteli, és elkészíti a kiadást.
 3. Írd át a számot az appokban. A felhasználókhoz az appok következő kiadásával jut el.
+
+## Storybook
+
+A http://localhost:6006 címen nyílik meg. Az `npm ci` csak első alkalommal kell, és amikor a csomagok változtak.
+
+```
+npm ci
+npm run storybook
+```
 
 Licenc: MIT

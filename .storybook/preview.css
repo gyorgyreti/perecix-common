@@ -1,0 +1,5 @@
+/* On the Docs pages too the parts stand on the background of the chosen theme. */
+.docs-story {
+  background: var(--bg);
+  color: var(--text);
+}

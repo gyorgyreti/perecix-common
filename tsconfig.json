@@ -9,5 +9,5 @@
     "noEmit": true,
     "types": ["svelte"]
   },
-  "include": ["ui/**/*.svelte"]
+  "include": ["ui/**/*.svelte", "stories/**/*", ".storybook/preview.ts", ".storybook/tauri-menu.ts"]
 }

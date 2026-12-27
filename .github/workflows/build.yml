@@ -38,5 +38,6 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm run check
+      - run: npm run build-storybook
       - name: The two packages have the same version
         run: test "$(node -p 'require("./package.json").version')" = "$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml)"
