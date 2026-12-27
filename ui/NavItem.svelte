@@ -51,7 +51,8 @@
   .warn {
     color: var(--warn-ink);
   }
-  .active {
+  .active,
+  .active:hover {
     background: var(--nav-active);
     color: var(--accent-ink);
     font-weight: 600;

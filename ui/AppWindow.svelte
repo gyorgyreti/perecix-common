@@ -82,7 +82,9 @@
     grid-area: main;
     min-width: 0;
     overflow-y: auto;
-    padding: 18px 22px 40px;
+    /* What stays at the bottom of the window while the content scrolls has to go this much lower. */
+    --main-bottom: 40px;
+    padding: 18px 22px var(--main-bottom);
   }
   .messages {
     grid-area: messages;
@@ -157,7 +159,8 @@
     padding: 12px 12px 0;
   }
   .narrow main {
-    padding: 18px 16px 32px;
+    --main-bottom: 32px;
+    padding: 18px 16px var(--main-bottom);
   }
   .narrow .away {
     display: none;

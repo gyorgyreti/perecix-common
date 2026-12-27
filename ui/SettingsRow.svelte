@@ -71,4 +71,13 @@
     height: 18px;
     margin: 0;
   }
+  /* On a phone a short control stays beside its name. */
+  @media (max-width: 480px) {
+    label .what {
+      flex-basis: 130px;
+    }
+    .control :global(select) {
+      min-width: 0;
+    }
+  }
 </style>

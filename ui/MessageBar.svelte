@@ -12,7 +12,7 @@
 </script>
 
 <div class={kind} role={kind === 'bad' ? 'alert' : 'status'}>
-  <span>{@render children()}</span>{@render buttons?.()}
+  <span class="text">{@render children()}</span>{#if buttons}<span class="buttons">{@render buttons()}</span>{/if}
 </div>
 
 <style>
@@ -28,7 +28,13 @@
     font-size: 13px;
     line-height: 1.45;
   }
-  span {
+  .buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-left: auto;
+  }
+  .text {
     flex: 1 1 200px;
     min-width: 0;
   }
