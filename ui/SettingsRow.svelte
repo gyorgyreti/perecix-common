@@ -4,19 +4,24 @@
 
   interface Props {
     text: string;
-    hint?: string;
+    /** Snippet: when there is a link in it. */
+    hint?: string | Snippet;
     /** What is wrong with it. */
     error?: string;
     /** It has buttons, and not one control that a click on the text could work. */
     buttons?: boolean;
+    /** It can't be set now. */
+    off?: boolean;
+    /** The control needs more room than a button, such as a long field. */
+    wide?: boolean;
     children: Snippet;
   }
-  let { text, hint = '', error = '', buttons = false, children }: Props = $props();
+  let { text, hint = '', error = '', buttons = false, off = false, wide = false, children }: Props = $props();
 </script>
 
 <svelte:element this={buttons ? 'div' : 'label'} class="row">
-  <span class="what">{text}{#if hint}<small>{hint}</small>{/if}{#if error}<small class="bad" role="alert">{error}</small>{/if}</span>
-  <span class="control">{@render children()}</span>
+  <span class={['what', { off }]}>{text}{#if hint}<small>{#if typeof hint === 'string'}{hint}{:else}{@render hint()}{/if}</small>{/if}{#if error}<small class="bad" role="alert">{error}</small>{/if}</span>
+  <span class={['control', { wide }]}>{@render children()}</span>
 </svelte:element>
 
 <style>
@@ -43,6 +48,9 @@
     line-height: 1.4;
     overflow-wrap: anywhere;
   }
+  .off {
+    color: var(--muted);
+  }
   .bad {
     color: var(--danger);
   }
@@ -51,6 +59,9 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 6px;
+  }
+  .wide {
+    flex: 1 1 330px;
   }
   .control :global(select) {
     min-width: 200px;

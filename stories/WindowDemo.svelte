@@ -1,5 +1,6 @@
 <script lang="ts">
   // A whole window put together from the common parts, with made-up content. It works: the menu, the search, the settings.
+  import { untrack } from 'svelte';
   import AboutCard from '../ui/AboutCard.svelte';
   import AppWindow from '../ui/AppWindow.svelte';
   import Card from '../ui/Card.svelte';
@@ -9,7 +10,9 @@
   import Logo from '../ui/Logo.svelte';
   import MessageBar from '../ui/MessageBar.svelte';
   import NavItem from '../ui/NavItem.svelte';
+  import NavStatus from '../ui/NavStatus.svelte';
   import NavTitle from '../ui/NavTitle.svelte';
+  import SettingsBlock from '../ui/SettingsBlock.svelte';
   import SettingsCard from '../ui/SettingsCard.svelte';
   import SettingsPage from '../ui/SettingsPage.svelte';
   import SettingsRow from '../ui/SettingsRow.svelte';
@@ -26,8 +29,10 @@
     update?: boolean;
     /** The things are in a list beside the content, as in Safe. */
     listed?: boolean;
+    /** As narrow as a phone. */
+    narrow?: boolean;
   }
-  let { app, at = 'all', update = false, listed = false }: Props = $props();
+  let { app, at = 'all', update = false, listed = false, narrow = false }: Props = $props();
 
   const { view, path, dot } = $derived(apps[app]);
   const NAMES = { Notes: ['Shopping', 'Ideas', 'Call the plumber', 'Books'], Safe: ['Example shop', 'Example bank', 'Example mail'], Capture: ['Window 1', 'Whole screen', 'Area 12', 'Example page'] };
@@ -35,11 +40,12 @@
   const PAGES = [{ id: 'general', text: 'General' }, { id: 'about', text: 'About' }];
 
   // svelte-ignore state_referenced_locally
-  let open = $state(at), later = $state(!update), words = $state(''), page = $state('general'), chosen = $state(0), asked = $state(-1);
+  let open = $state(at), later = $state(!update), words = $state(''), page = $state('general'), chosen = $state(untrack(() => (narrow ? -1 : 0))), menu = $state(false), asked = $state(-1);
   // svelte-ignore state_referenced_locally
   let items = $state<Item[]>(NAMES[app].map((name, i) => ({ name, about: `10:${i + 2}5`, color: COLORS[i] })));
   const shown = $derived(open === 'trash' ? [] : items.filter((i) => i.name.toLowerCase().includes(words.toLowerCase())));
   const newText = $derived({ Notes: 'New note', Safe: 'New entry', Capture: 'New picture' }[app]);
+  const go = (to: string) => ((open = to), (chosen = narrow ? -1 : 0), (menu = false));
   const add = () => items.unshift({ name: newText, about: 'now', color: COLORS[items.length % 4] });
 </script>
 
@@ -54,15 +60,21 @@
   {:else}{@render empty()}{/each}
 {/snippet}
 
-<AppWindow navLabel="Views" list={listed && open !== 'settings' ? list : undefined}>
+<AppWindow navLabel="Views" list={listed && open !== 'settings' ? list : undefined} {narrow} chosen={chosen >= 0} bind:open={menu} closeLabel="Close the menu">
+  {#snippet bar()}
+    {#if listed && chosen >= 0 && open !== 'settings'}<button class="icon-btn" aria-label="Back" title="Back" onclick={() => (chosen = -1)}><Icon name="back" size={20} /></button>
+    {:else}<button class="icon-btn" aria-label="Menu" title="Menu" onclick={() => (menu = true)}><Icon name="menu" size={20} /></button>{/if}
+    <b>{open === 'settings' ? 'Settings' : open === 'trash' ? 'Trash' : (listed && shown[chosen]?.name) || 'All'}</b>
+  {/snippet}
   {#snippet logo()}<Logo {app} {view} {path} {dot} />{/snippet}
   {#snippet nav()}
-    <NavItem text="All" count={items.length} active={open === 'all'} onclick={() => (open = 'all')}>{#snippet icon()}<Icon name="grid" size={16} />{/snippet}</NavItem>
+    <NavItem text="All" count={items.length} active={open === 'all'} onclick={() => go('all')}>{#snippet icon()}<Icon name="grid" size={16} />{/snippet}</NavItem>
     <NavTitle text="More" />
-    <NavItem text="Trash" active={open === 'trash'} onclick={() => (open = 'trash')}>{#snippet icon()}<Icon name="trash" size={16} />{/snippet}</NavItem>
+    <NavItem text="Trash" active={open === 'trash'} onclick={() => go('trash')}>{#snippet icon()}<Icon name="trash" size={16} />{/snippet}</NavItem>
   {/snippet}
   {#snippet foot()}
-    <NavItem text="Settings" active={open === 'settings'} onclick={() => (open = 'settings')}>{#snippet icon()}<Icon name="settings" size={16} />{/snippet}</NavItem>
+    <NavStatus text="Synced 2 minutes ago">{#snippet icon()}<Icon name="check" size={14} />{/snippet}</NavStatus>
+    <NavItem text="Settings" active={open === 'settings'} onclick={() => go('settings')}>{#snippet icon()}<Icon name="settings" size={16} />{/snippet}</NavItem>
   {/snippet}
   {#snippet messages()}
     {#if !later}
@@ -73,7 +85,7 @@
   {/snippet}
 
   {#if open === 'settings'}
-    <SettingsPage title="Settings" pages={PAGES} {page} onpage={(p) => (page = p)}>
+    <SettingsPage title="Settings" compact={narrow} pages={PAGES} {page} onpage={(p) => (page = p)}>
       {#if page === 'general'}
         <SettingsCard>
           <SettingsRow text="Language"><select class="input"><option>English</option><option>Magyar</option></select></SettingsRow>
@@ -81,6 +93,7 @@
           <SettingsRow text="Start with the system" hint="It starts in the background when you sign in."><input type="checkbox" checked /></SettingsRow>
           <SettingsRow text="Tab at the edge of the screen" hint="Drag it to any edge."><input type="checkbox" checked /></SettingsRow>
         </SettingsCard>
+        <SettingsCard title="Syncing"><SettingsBlock><p>Signed in as <b>user@example.com</b></p><button class="btn">Sync now</button></SettingsBlock></SettingsCard>
       {:else}
         <AboutCard app="Perecix {app}" version="version 9.9.9" license="License: MIT" checkLabel="Look for an update" quitLabel="Quit" oncheck={() => (later = false)} onquit={() => {}} />
       {/if}

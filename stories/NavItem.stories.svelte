@@ -2,11 +2,13 @@
   import { defineMeta } from '@storybook/svelte-vite';
   import { fn } from 'storybook/test';
   import NavItem from '../ui/NavItem.svelte';
+  import NavStatus from '../ui/NavStatus.svelte';
   import Icon from './Icon.svelte';
 
   const { Story } = defineMeta({
     title: 'NavItem',
     component: NavItem,
+    subcomponents: { NavStatus },
     argTypes: { icon: { control: false } },
     args: { text: 'Notes', count: 12, onclick: fn() },
   });
@@ -28,6 +30,13 @@
 <Story name="Plain">{#snippet template(args)}<div><NavItem {...args} {icon} /></div>{/snippet}</Story>
 <Story name="Active" args={{ active: true }}>{#snippet template(args)}<div><NavItem {...args} {icon} /></div>{/snippet}</Story>
 <Story name="Asks for attention" args={{ text: 'Audit', count: 2, warn: true }}>{#snippet template(args)}<div><NavItem {...args} {icon} /></div>{/snippet}</Story>
+<!-- NavStatus.svelte: with `onclick` it is a button. -->
+<Story name="Status" asChild>
+  <nav>
+    <NavStatus text="Synced 2 minutes ago">{#snippet icon()}<Icon name="check" size={14} />{/snippet}</NavStatus>
+    <NavStatus text="It can't sync" bad title="No connection" onclick={() => {}}>{#snippet icon()}<Icon name="note" size={14} />{/snippet}</NavStatus>
+  </nav>
+</Story>
 
 <style>
   nav,

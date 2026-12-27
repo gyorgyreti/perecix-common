@@ -16,8 +16,8 @@ place only. It is source code that the apps build into themselves; there is noth
   - `PanelCard.svelte`, `PanelRow.svelte`: the panel that opens from the tab, and what can be chosen on it
   - `NavItem.svelte`: an item of the main window's menu
   - `MessageBar.svelte`: news, a warning or an error in the window
-  - `SettingsCard.svelte`, `SettingsRow.svelte`: a card of settings, and a setting on it
-  - `AppWindow.svelte`: the whole main window: the logo, the menu (`NavTitle.svelte` is the title of a group in it) and the content
+  - `SettingsCard.svelte`, `SettingsRow.svelte`, `SettingsBlock.svelte`: a card of settings, a setting on it, and a freer part of it for texts and forms
+  - `AppWindow.svelte`: the whole main window: the logo, the menu (`NavTitle.svelte` is the title of a group in it, `NavStatus.svelte` a line that says how something stands) and the content; on a phone the menu slides in
   - `Toolbar.svelte`, `Cards.svelte`, `Card.svelte`, `EmptyState.svelte`: what the content is made of
   - `Confirm.svelte`, `Dialog.svelte`: a question in the place of the buttons, and one over the window
   - `SettingsPage.svelte`, `AboutCard.svelte`: the settings with their pages, and the card about the app
@@ -34,14 +34,14 @@ without an account or a key.
 `Cargo.toml`:
 
 ```toml
-perecix-tabs = { git = "https://github.com/gyorgyreti/perecix-common", tag = "v3.0.0", features = ["window"] }
-perecix-desktop = { git = "https://github.com/gyorgyreti/perecix-common", tag = "v3.0.0" }
+perecix-tabs = { git = "https://github.com/gyorgyreti/perecix-common", tag = "v3.1.0", features = ["window"] }
+perecix-desktop = { git = "https://github.com/gyorgyreti/perecix-common", tag = "v3.1.0" }
 ```
 
 `package.json`:
 
 ```json
-"perecix-common": "https://github.com/gyorgyreti/perecix-common/releases/download/v3.0.0/perecix-common-3.0.0.tgz"
+"perecix-common": "https://github.com/gyorgyreti/perecix-common/releases/download/v3.1.0/perecix-common-3.1.0.tgz"
 ```
 
 npm 12 downloads a package from an address only if the project allows it: `allow-remote=root` in the `.npmrc` beside the

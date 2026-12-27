@@ -8,12 +8,14 @@
     pages?: { id: Id; text: string }[];
     page?: Id;
     onpage?: (id: Id) => void;
+    /** On a phone, where the bar at the top already has the title: the pages are in one line, which can be pulled sideways. */
+    compact?: boolean;
     children: Snippet;
   }
-  let { title, pages = [], page, onpage, children }: Props = $props();
+  let { title, pages = [], page, onpage, compact = false, children }: Props = $props();
 </script>
 
-<div class="settings">
+<div class={['settings', { compact }]}>
   <h1>{title}</h1>
   {#if pages.length}
     <div class="pages" role="group" aria-label={title}>
@@ -38,6 +40,17 @@
     flex-wrap: wrap;
     gap: 4px;
     margin-bottom: 18px;
+  }
+  .compact h1 {
+    display: none;
+  }
+  .compact .pages {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+  .compact button {
+    flex: none;
+    min-height: 40px;
   }
   button {
     padding: 7px 12px;
