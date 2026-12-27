@@ -1,4 +1,4 @@
-//! The tab and the panel that opens from it, as in Perecix Safe: moving the pointer over the tab opens the panel, moving
+//! The tab and the panel that opens from it, the same in every Perecix app: moving the pointer over the tab opens the panel, moving
 //! away closes it, a click opens or closes it, and the tab can be dragged to any edge of any screen.
 //!
 //! The app gives three pages (`Part`), says where the tab is kept in its settings (`Host`), and calls the functions here
@@ -50,6 +50,12 @@ pub trait Host: Send + Sync + 'static {
     }
     /// The panel is about to be seen; the keyboard is still where it was.
     fn opening(&self, _app: &AppHandle) {}
+    /// The panel stays open when the pointer leaves it: the user has pinned it.
+    fn pinned(&self, _app: &AppHandle) -> bool {
+        false
+    }
+    /// The panel has been closed.
+    fn closed(&self, _app: &AppHandle) {}
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -248,8 +254,13 @@ pub fn hide_panel(app: &AppHandle) {
     let (Some(t), Some(p)) = (tab(app), app.get_webview_window(PANEL)) else { return };
     if t.open.swap(false, Ordering::Relaxed) {
         hide(&p);
+        t.host.closed(app);
         let _ = app.emit("tab-panel", false);
     }
+}
+
+pub fn panel_open(app: &AppHandle) -> bool {
+    tab(app).is_some_and(|t| t.open.load(Ordering::Relaxed))
 }
 
 /// A click on the tab.
@@ -290,11 +301,13 @@ fn watch(app: &AppHandle) {
                 w.store(false, Ordering::Release);
             });
         }
-        if dragging || !t.host.spot(app).visible {
+        // The panel can be open without the tab too (`toggle` from the app's menu).
+        let visible = t.host.spot(app).visible;
+        if dragging || !visible && !panel_open(app) {
             continue;
         }
         let (Some((x, y)), Some(r)) = (cursor(app), app.get_webview_window(TAB).and_then(|w| t.seat.rect(&w))) else { continue };
-        let on_tab = r.contains(x, y, 1.0);
+        let on_tab = visible && r.contains(x, y, 1.0);
         let mut ui = t.ui.lock();
         if !on_tab {
             ui.rest = false;
@@ -311,7 +324,7 @@ fn watch(app: &AppHandle) {
             }
             continue;
         }
-        let inside = r.contains(x, y, 6.0) || app.get_webview_window(PANEL).and_then(|p| rect(&p)).is_some_and(|p| p.contains(x, y, 0.0));
+        let inside = visible && r.contains(x, y, 6.0) || t.host.pinned(app) || app.get_webview_window(PANEL).and_then(|p| rect(&p)).is_some_and(|p| p.contains(x, y, 0.0));
         if inside {
             ui.outside = None;
         } else if ui.outside.get_or_insert_with(Instant::now).elapsed() >= CLOSE {

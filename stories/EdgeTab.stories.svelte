@@ -14,13 +14,11 @@
     decorators: [(_, { viewMode }) => ({ Component: Screen, props: { height: viewMode === 'docs' ? '180px' : '100vh' } })],
     argTypes: {
       edge: { control: 'inline-radio', options: ['right', 'left', 'top', 'bottom'] },
-      color: { control: 'color' },
-      opacity: { control: { type: 'range', min: 0.1, max: 1, step: 0.05 } },
       children: { control: false },
       menu: { control: false },
     },
     args: {
-      edge: 'right', dragging: false, open: false, flash: false, color: '#141414', opacity: 0.85,
+      edge: 'right', dragging: false, open: false,
       label: 'Tab at the edge of the screen', tip: 'Drag it to any edge of the screen',
       menu: () => [{ text: 'Open the main window' }, { text: 'Settings' }, { text: 'Hide the tab' }],
       ondragstart: fn(), ondragend: fn(), ontoggle: fn(),
@@ -39,4 +37,3 @@
 <Story name="Bottom" args={{ edge: 'bottom' }}>{@render sign('Notes')}</Story>
 <Story name="Open" args={{ open: true }}>{@render sign('Notes')}</Story>
 <Story name="Dragging" args={{ dragging: true }}>{@render sign('Notes')}</Story>
-<Story name="Flash" args={{ flash: true }}>{@render sign('Notes')}</Story>

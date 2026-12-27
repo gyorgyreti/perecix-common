@@ -6,8 +6,8 @@ A [Perecix Notes](https://github.com/gyorgyreti/perecix-notes), a [Perecix Safe]
 [Perecix Capture](https://github.com/gyorgyreti/perecix-capture) közös részei, hogy egy hibát csak egy helyen kelljen javítani.
 Forráskód, amelyet az appok magukba építenek; itt nincs mit telepíteni.
 
-- `crates/perecix-tabs`: a fül a képernyő szélén, amely a többi Perecix app füle mellé áll. A `screen` funkció a képernyőket,
-  az egérmutatót és a fül mozgatását (`seat`) adja hozzá, a `window` a fül és a panel ablakait, a `pointer` csak a tesztekhez kell.
+- `crates/perecix-tabs`: a fül a képernyő szélén, amely a többi Perecix app füle mellé áll. A `window` funkció
+  a fül és a panel ablakait és a fül húzását adja hozzá, a `pointer` csak a tesztekhez kell.
 - `crates/perecix-desktop`: frissítés a GitHub-kiadásokból, és indítás a rendszerrel
 - `ui`: a felület részei (Svelte 5)
   - `base.css`: a világos és a sötét színek, és az alapelemek

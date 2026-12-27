@@ -11,11 +11,6 @@
     dragging: boolean;
     /** Its panel is open. */
     open: boolean;
-    /** Shows where it is, for a few seconds. */
-    flash?: boolean;
-    color?: string;
-    /** While nothing is going on with it. */
-    opacity?: number;
     label: string;
     tip: string;
     /** What its right-click menu has. */
@@ -26,7 +21,7 @@
     ontoggle: () => void;
     children: Snippet;
   }
-  let { edge, dragging, open, flash = false, color = '#141414', opacity = 0.85, label, tip, menu, ondragstart, ondragend, ontoggle, children }: Props = $props();
+  let { edge, dragging, open, label, tip, menu, ondragstart, ondragend, ontoggle, children }: Props = $props();
 
   let from: { x: number; y: number } | null = null, moved = false;
 
@@ -54,7 +49,7 @@
 </script>
 
 <div
-  class={['tab', edge, { open, flash, drag: dragging }]} style:--color={color} style:--rest={opacity} role="button" tabindex="-1" aria-label={label} title={tip}
+  class={['tab', edge, { open, drag: dragging }]} role="button" tabindex="-1" aria-label={label} title={tip}
   onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} oncontextmenu={context}
 >
   <span>{@render children()}</span>
@@ -73,16 +68,15 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    background: var(--color);
+    background: #141414;
     color: #f8fafc;
     cursor: grab;
-    opacity: var(--rest);
+    opacity: 0.85;
     animation: var(--arrive) 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
     transition: opacity 0.15s, --perecix-lift 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.2s;
   }
   .tab:hover,
   .open,
-  .flash,
   .drag {
     opacity: 1;
   }
@@ -115,20 +109,6 @@
   }
   .drag span {
     scale: 1.2;
-  }
-  .flash {
-    animation: var(--arrive) 0.24s, flash 0.5s ease-in-out 6;
-  }
-  @keyframes flash {
-    0%,
-    100% {
-      filter: none;
-      box-shadow: inset 0 0 0 2px #a9cdbe;
-    }
-    50% {
-      filter: brightness(2.2) saturate(1.6);
-      box-shadow: inset 0 0 0 3px #fbbf24;
-    }
   }
   /* At a new edge it slides in. It can't be seen until its window has got there (`HOP` in perecix-tabs). */
   @keyframes -global-perecix-right {
