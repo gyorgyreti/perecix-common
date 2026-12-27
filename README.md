@@ -14,10 +14,13 @@ place only. It is source code that the apps build into themselves; there is noth
   - `Logo.svelte`: the logo by the shared rule; the app gives its own mark
   - `EdgeTab.svelte`: the tab
   - `PanelCard.svelte`, `PanelRow.svelte`: the panel that opens from the tab, and what can be chosen on it
+  - `NavItem.svelte`: an item of the main window's menu
+  - `MessageBar.svelte`: news, a warning or an error in the window
+  - `SettingsCard.svelte`, `SettingsRow.svelte`: a card of settings, and a setting on it
 
 The Storybook (`stories`, `.storybook`) shows these parts in the browser, without an app. It is not in the package the apps get.
 
-What only looks alike stays in the apps: the settings, the main windows, the icons.
+What only looks alike stays in the apps: what the settings are, the main windows, the icons.
 
 ## Using it
 

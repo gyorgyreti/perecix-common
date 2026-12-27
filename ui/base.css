@@ -35,6 +35,8 @@
   font-family: 'Segoe UI Variable Text', 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Inter', system-ui, sans-serif;
   font-size: 14px;
   color: var(--text);
+  /* The check boxes, radio buttons and sliders. */
+  accent-color: var(--accent-line);
   -webkit-font-smoothing: antialiased;
 }
 
@@ -135,6 +137,12 @@ button {
 .btn.danger {
   color: var(--danger);
 }
+/* Switched on. */
+.btn.on {
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+  color: var(--accent-ink);
+}
 .btn.small {
   height: 30px;
   padding: 0 10px;
@@ -161,6 +169,14 @@ button {
   background: var(--surface-2);
   color: var(--text);
 }
+.icon-btn.on {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+.icon-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
 
 .input {
   height: 38px;
@@ -169,6 +185,9 @@ button {
   border-radius: 9px;
   background: var(--surface);
   min-width: 0;
+}
+.input:disabled {
+  opacity: 0.55;
 }
 /* With an arrow of its own, because the system's drop-down does not follow the dark theme in every web view. */
 select.input {
